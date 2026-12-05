@@ -53,8 +53,8 @@ const isMe = (name, t) => t && name.toLowerCase().includes(t.toLowerCase());
 const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 
 // ---------- tema ----------
-const THEMES = ["classico", "manga", "notte"];
-const THEME_COLOR = { classico: "#16325C", manga: "#111111", notte: "#0B1B33" };
+const THEMES = ["classico", "tech", "manga", "notte"];
+const THEME_COLOR = { classico: "#16325C", tech: "#070B16", manga: "#111111", notte: "#0B1B33" };
 function applyTheme() {
   const t = THEMES.includes(S.theme) ? S.theme : "classico";
   document.documentElement.dataset.theme = t;
@@ -231,20 +231,39 @@ function renderCal() {
   $("#dayList").innerHTML = `<div class="month">${selDay && selDay.startsWith(calMonth) ? "Partite del giorno" : "Partite del mese"}</div>` +
     (shown.length ? shown.map(matchCard).join("") : `<div class="empty-state">Nessuna partita.</div>`);
 }
-// ---------- immagine della home (disegni o foto personale) ----------
-function getPhoto() { try { return localStorage.getItem("pv-photo"); } catch (e) { return null; } }
+// ---------- immagine della home (disegni o foto personali) ----------
+const MAX_PHOTOS = 10;
+function getPhotos() {
+  try {
+    let list = JSON.parse(localStorage.getItem("pv-photos") || "[]");
+    const old = localStorage.getItem("pv-photo"); // vecchia foto singola
+    if (old) { list = [{ id: "p" + Date.now(), data: old }, ...list]; localStorage.setItem("pv-photos", JSON.stringify(list)); localStorage.removeItem("pv-photo"); if (S.art === "foto") S.art = "foto:" + list[0].id; }
+    return Array.isArray(list) ? list : [];
+  } catch (e) { return []; }
+}
+function savePhotos(list) { localStorage.setItem("pv-photos", JSON.stringify(list)); }
+let randomPick = null; // scelta casuale, fissa per questa apertura
 function heroArt() {
-  const photo = getPhoto();
-  if (S.art === "foto" && photo) return `<div class="hero-art photo"><img src="${photo}" alt=""></div>`;
-  return `<div class="hero-art">${ART[S.art] || ART.ragazza}</div>`;
+  const photos = getPhotos();
+  let sel = S.art;
+  if (sel === "casuale") {
+    if (!randomPick) { const pool = [...Object.keys(ART), ...photos.map((p) => "foto:" + p.id)]; randomPick = pool[Math.floor(Math.random() * pool.length)]; }
+    sel = randomPick;
+  }
+  if (String(sel).startsWith("foto:")) {
+    const p = photos.find((x) => "foto:" + x.id === sel);
+    if (p) return `<div class="hero-art photo"><img src="${p.data}" alt=""></div>`;
+  }
+  return `<div class="hero-art">${ART[sel] || ART.ragazza}</div>`;
 }
 function renderArtPicker() {
-  const photo = getPhoto();
+  const photos = getPhotos();
   $("#arts").innerHTML = Object.keys(ART).map((k) => `<button type="button" class="art-opt ${S.art === k ? "on" : ""}" data-art="${k}">
     ${ART[k].replaceAll(`i${k}-`, `p${k}-`)}<span>${esc(ART_NAMES[k])}</span></button>`).join("") +
-    `<button type="button" class="art-opt photo-opt ${S.art === "foto" ? "on" : ""}" data-art="foto">
-      ${photo ? `<img src="${photo}" alt="">` : `<div class="ph">📷<small>Scegli</small></div>`}<span>La tua foto</span></button>`;
-  $("#photoTools").hidden = !photo;
+    photos.map((p, i) => `<div class="art-opt photo-opt ${S.art === "foto:" + p.id ? "on" : ""}" data-art="foto:${p.id}" role="button" tabindex="0">
+      <img src="${p.data}" alt=""><span>Foto ${i + 1}</span><button type="button" class="del" data-del="${p.id}" aria-label="Elimina foto">✕</button></div>`).join("") +
+    (photos.length < MAX_PHOTOS ? `<button type="button" class="art-opt photo-opt" data-art="add"><div class="ph">＋<small>Aggiungi foto</small></div><span>${photos.length ? "Altra foto" : "La tua foto"}</span></button>` : "") +
+    `<button type="button" class="art-opt photo-opt ${S.art === "casuale" ? "on" : ""}" data-art="casuale"><div class="ph">🔀<small>A sorpresa</small></div><span>Casuale</span></button>`;
 }
 // riduce la foto (max 700 px) per salvarla sul telefono
 function loadPhoto(file) {
@@ -542,28 +561,37 @@ function bind() {
     toast(`Tema: ${next[0].toUpperCase() + next.slice(1)}`);
   };
   $("#photoInput").onchange = async (e) => {
-    const file = e.target.files[0]; if (!file) return;
-    try {
-      const data = await loadPhoto(file);
-      localStorage.setItem("pv-photo", data);
-      S.art = "foto"; localStorage.setItem("pv-settings", JSON.stringify(S));
-      renderArtPicker(); renderList(); toast("Foto impostata");
-    } catch (err) { toast("Non riesco a usare questa foto"); }
+    const files = [...e.target.files]; if (!files.length) return;
+    let list = getPhotos(), added = 0, last = null;
+    for (const f of files) {
+      if (list.length >= MAX_PHOTOS) { toast(`Massimo ${MAX_PHOTOS} foto`); break; }
+      try {
+        const data = await loadPhoto(f);
+        const p = { id: "p" + Date.now() + Math.floor(Math.random() * 1000), data };
+        try { savePhotos([...list, p]); } catch (err) { toast("Memoria piena: elimina qualche foto"); break; }
+        list = [...list, p]; added++; last = p;
+      } catch (err) { /* foto non leggibile: salto */ }
+    }
+    if (last) { S.art = "foto:" + last.id; try { localStorage.setItem("pv-settings", JSON.stringify(S)); } catch (err) { /* ignora */ } }
+    renderArtPicker(); renderList();
+    toast(added ? (added === 1 ? "Foto aggiunta" : `${added} foto aggiunte`) : "Non riesco a usare questa foto");
     e.target.value = "";
   };
-  $("#photoChange").onclick = () => $("#photoInput").click();
-  $("#photoRemove").onclick = () => {
-    try { localStorage.removeItem("pv-photo"); } catch (err) { /* ignora */ }
-    if (S.art === "foto") S.art = "ragazza";
-    try { localStorage.setItem("pv-settings", JSON.stringify(S)); } catch (err) { /* ignora */ }
-    renderArtPicker(); renderList(); toast("Foto rimossa");
-  };
   $("#arts").onclick = (e) => {
+    const del = e.target.closest("[data-del]");
+    if (del) {
+      if (!confirm("Eliminare questa foto dall'app?")) return;
+      savePhotos(getPhotos().filter((p) => p.id !== del.dataset.del));
+      if (S.art === "foto:" + del.dataset.del) S.art = "ragazza";
+      try { localStorage.setItem("pv-settings", JSON.stringify(S)); } catch (err) { /* ignora */ }
+      renderArtPicker(); renderList(); toast("Foto eliminata");
+      return;
+    }
     const b = e.target.closest(".art-opt"); if (!b) return;
-    if (b.dataset.art === "foto" && !getPhoto()) { $("#photoInput").click(); return; }
-    S.art = b.dataset.art;
+    if (b.dataset.art === "add") { $("#photoInput").click(); return; }
+    S.art = b.dataset.art; randomPick = null;
     try { localStorage.setItem("pv-settings", JSON.stringify(S)); } catch (err) { /* ignora */ }
-    renderArtPicker(); renderList(); toast("Immagine cambiata");
+    renderArtPicker(); renderList(); toast(S.art === "casuale" ? "Immagine a sorpresa a ogni apertura" : "Immagine cambiata");
   };
   $("#themes").onclick = (e) => { const b = e.target.closest(".theme-opt"); if (b) setTheme(b.dataset.themeOpt); };
   $("#showPast").onchange = renderList;
