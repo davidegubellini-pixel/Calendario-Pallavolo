@@ -73,7 +73,7 @@ function titleCase(s) {
 }
 
 export function parseMatches(lines) {
-    lines = lines.reduce((a, l) => { if (a.length && /^G\.?\s*\d+\s*[-–]$/.test(a[a.length - 1]) && /^Gara\s*n/i.test(l)) a[a.length - 1] += " " + l; else a.push(l); return a; }, []);
+  lines = lines.reduce((a, l) => { if (a.length && /^G\.?\s*\d+\s*[-–]$/.test(a[a.length - 1]) && /^Gara\s*n/i.test(l)) a[a.length - 1] += " " + l; else a.push(l); return a; }, []);
   const heads = [];
   lines.forEach((l, i) => { if (HEAD.test(l)) heads.push(i); });
   const out = [];
@@ -159,9 +159,59 @@ export function parseCampionatiList(html) {
   return out;
 }
 
+
+// ---------- classifica ----------
+const COLS = { "pos": "pos", "pos.": "pos", "squadra": "team", "pt": "pt", "pg": "pg", "pv": "pv", "pp": "pp", "sf": "sf", "ss": "ss", "qs": "qs", "pf": "pf", "ps": "ps", "qp": "qp", "penal": "pen", "penal.": "pen", "pen": "pen" };
+const cellText = (c) => decode(c.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
+const num = (v) => { const n = parseFloat(String(v || "").replace(",", ".")); return Number.isFinite(n) ? n : 0; };
+export function parseStandings(html) {
+  for (const t of html.matchAll(/<table\b[\s\S]*?<\/table>/gi)) {
+    const rows = [...t[0].matchAll(/<tr\b[\s\S]*?<\/tr>/gi)].map((r) => [...r[0].matchAll(/<t[dh]\b[^>]*>([\s\S]*?)<\/t[dh]>/gi)].map((c) => cellText(c[1])));
+    const hi = rows.findIndex((r) => r.some((c) => /^squadra$/i.test(c)) && r.some((c) => /^pt$/i.test(c)));
+    if (hi < 0) continue;
+    const keys = rows[hi].map((h) => COLS[h.toLowerCase()] || null);
+    const out = [];
+    for (const r of rows.slice(hi + 1)) {
+      if (r.length < 4) continue;
+      const o = {};
+      keys.forEach((k, i) => { if (k) o[k] = r[i]; });
+      if (!o.team) continue;
+      for (const k of ["pos", "pt", "pg", "pv", "pp", "sf", "ss", "pf", "ps", "pen"]) o[k] = num(o[k]);
+      o.qs = num(o.qs); o.qp = num(o.qp);
+      o.team = titleCase(o.team);
+      out.push(o);
+    }
+    if (out.length) return out;
+  }
+  return [];
+}
+// classifica calcolata dai risultati (se la tabella non c'è)
+export function computeStandings(matches) {
+  const T = {};
+  const get = (n) => (T[n] ||= { team: n, pt: 0, pg: 0, pv: 0, pp: 0, sf: 0, ss: 0, pf: 0, ps: 0, pen: 0 });
+  for (const m of matches) {
+    if (!m.home || !m.away) continue;
+    get(m.home); get(m.away);
+    if (!m.result) continue;
+    const [a, b] = m.result.split("-").map(Number);
+    const H = get(m.home), A = get(m.away);
+    H.pg++; A.pg++; H.sf += a; H.ss += b; A.sf += b; A.ss += a;
+    for (const s of m.sets) { const [x, y] = s.split("-").map(Number); H.pf += x; H.ps += y; A.pf += y; A.ps += x; }
+    const W = a > b ? H : A, L = a > b ? A : H;
+    W.pv++; L.pp++;
+    if (Math.min(a, b) === 2) { W.pt += 2; L.pt += 1; } else W.pt += 3;
+  }
+  const out = Object.values(T).map((t) => ({ ...t, qs: t.ss ? t.sf / t.ss : t.sf, qp: t.ps ? t.pf / t.ps : t.pf }));
+  out.sort((x, y) => y.pt - x.pt || y.pv - x.pv || y.qs - x.qs || y.qp - x.qp || x.team.localeCompare(y.team));
+  out.forEach((t, i) => (t.pos = i + 1));
+  return out;
+}
+
 export function parseCampionato(html, ref) {
   const lines = htmlToLines(html);
   const matches = parseMatches(lines);
   const teams = [...new Set(matches.flatMap((m) => [m.home, m.away]).filter(Boolean))].sort();
-  return { id: String(ref.id), name: titleCase(parseCampionatoName(html, ref.id)), matches, teams };
+  let standings = parseStandings(html), standingsSource = "fipav";
+  if (!standings.length) { standings = computeStandings(matches); standingsSource = "calcolata"; }
+  return { id: String(ref.id), name: titleCase(parseCampionatoName(html, ref.id)), matches, teams, standings, standingsSource };
 }

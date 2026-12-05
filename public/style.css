@@ -234,3 +234,37 @@ dialog::backdrop { background: rgba(10, 20, 40, .45); }
 .hero-art.photo img { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 14px; display: block; }
 [data-theme="classico"] .hero-art.photo, [data-theme="notte"] .hero-art.photo, :root:not([data-theme]) .hero-art.photo { opacity: .3; }
 [data-theme="manga"] .hero-art.photo img { border: 3px solid #111; border-radius: 4px; }
+
+/* classifiche e statistiche */
+:root { --ok: #2BA864; --ko: #E8505B; }
+.st-title { font-size: 15px; margin: 0 0 10px; color: var(--navy); }
+[data-theme="notte"] .st-title { color: #9EC1FF; }
+.rank { border-top: 5px solid var(--c); margin-bottom: 14px; }
+.tbl { overflow-x: auto; margin: 0 -6px; }
+.tbl table { border-collapse: collapse; width: 100%; font-size: 13px; white-space: nowrap; }
+.tbl th { font-size: 11px; color: var(--grey); font-weight: 700; padding: 6px 5px; text-align: center; border-bottom: 2px solid var(--line); }
+.tbl td { padding: 8px 5px; text-align: center; border-bottom: 1px solid var(--line); }
+.tbl .tm { text-align: left; position: sticky; left: 0; background: var(--card); max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.tbl tr.me td { background: var(--sand); font-weight: 700; }
+.tbl tr.me .tm { background: var(--sand); }
+.stats h4 { margin: 16px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--grey); }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; text-align: center; margin-bottom: 10px; }
+.kpis b { display: block; font-size: 24px; line-height: 1.1; }
+.kpis span { font-size: 11px; color: var(--grey); }
+.kpis .ok { color: var(--ok); } .kpis .ko { color: var(--ko); }
+.bar { display: flex; height: 8px; border-radius: 99px; overflow: hidden; gap: 2px; margin: 4px 0 8px; }
+.bar i { display: block; }
+.st-row { display: flex; justify-content: space-between; gap: 10px; padding: 6px 0; font-size: 14px; border-bottom: 1px dashed var(--line); }
+.st-row span { color: var(--grey); }
+.form { display: flex; gap: 6px; margin: 4px 0 6px; }
+.form span { width: 46px; text-align: center; border-radius: 10px; padding: 4px 0; color: #fff; font-weight: 800; font-size: 15px; }
+.form span small { display: block; font-size: 10px; font-weight: 600; opacity: .9; }
+.form .w { background: var(--ok); } .form .l { background: var(--ko); }
+[data-theme="manga"] .tbl th, [data-theme="manga"] .st-title, [data-theme="manga"] .kpis b { font-family: "Bangers", "Anton", "Impact", sans-serif; font-weight: 400; letter-spacing: .04em; }
+[data-theme="manga"] .st-title { font-size: 20px; color: #111; }
+[data-theme="manga"] .rank { border-top: 8px solid var(--c); }
+[data-theme="manga"] .tbl th { border-bottom: 3px solid #111; color: #111; font-size: 14px; }
+[data-theme="manga"] .tbl tr.me td { background: var(--sun); }
+[data-theme="manga"] .bar { border: 2px solid #111; height: 12px; border-radius: 3px; }
+[data-theme="manga"] .form span { border: 2px solid #111; border-radius: 3px; box-shadow: 2px 2px 0 #111; }
+.tabs button { font-size: 10.5px; }

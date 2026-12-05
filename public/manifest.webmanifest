@@ -1,6 +1,6 @@
 {
-  "name": "Calendario Pallavolo",
-  "short_name": "Pallavolo",
+  "name": "Volley Calendar",
+  "short_name": "Volley",
   "description": "Le partite della tua squadra dal sito FIPAV, con promemoria e indicazioni per la palestra.",
   "lang": "it",
   "start_url": "/",

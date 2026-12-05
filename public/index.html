@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Calendario Pallavolo</title>
+  <title>Volley Calendar</title>
   <meta name="theme-color" content="#16325C">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <meta name="apple-mobile-web-app-title" content="Pallavolo">
+  <meta name="apple-mobile-web-app-title" content="Volley">
   <script>try{var t=JSON.parse(localStorage.getItem("pv-settings")||"{}").theme;if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon-192.png">
@@ -22,7 +22,7 @@
     <div class="brand">
       <img src="/icons/icon-192.png" alt="" class="logo">
       <div>
-        <h1 id="title">Calendario Pallavolo</h1>
+        <h1 id="title">Volley Calendar</h1>
         <p id="subtitle">Partite dal sito FIPAV</p>
       </div>
     </div>
@@ -51,7 +51,15 @@
       <div id="dayList"></div>
     </section>
 
+    <section id="view-rank" class="view">
+      <div class="filters" id="rankChips"></div>
+      <div id="rankBody"></div>
+    </section>
+
     <section id="view-set" class="view">
+      <h2>Nome dell'app</h2>
+      <div class="card"><input type="text" id="appTitle" maxlength="28" placeholder="Volley Calendar"></div>
+
       <h2>Tema</h2>
       <div class="themes" id="themes">
         <button class="theme-opt" data-theme-opt="classico"><div class="pv pv-classico"></div><span>Classico</span></button>
@@ -113,6 +121,7 @@
   <nav class="tabs">
     <button data-view="list" class="active"><span>🏐</span>Partite</button>
     <button data-view="cal"><span>📅</span>Calendario</button>
+    <button data-view="rank"><span>🏆</span>Classifiche</button>
     <button data-view="set"><span>⚙️</span>Impostazioni</button>
   </nav>
 

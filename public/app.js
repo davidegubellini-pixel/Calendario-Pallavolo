@@ -5,7 +5,7 @@ const PALETTE = ["#E8505B", "#14A3A3", "#7B5CD6", "#F2A516", "#2E86DE", "#E15FA0
 const BOLOGNA = { b: "https://bologna.federvolley.it", s: "2450", c: "70", p: "17192" };
 // Configurazione iniziale: i 4 campionati di Pallavolo Ozzano 2026/27.
 const DEFAULT = {
-  title: "Pallavolo Ozzano",
+  title: "Volley Calendar",
   refs: [
     { ...BOLOGNA, id: "94702", t: "Ozzano", n: "Under 13 Eccellenza", sh: "U13", color: PALETTE[0] },
     { ...BOLOGNA, id: "93134", t: "Ozzano", n: "Under 14 Eccellenza", sh: "U14", color: PALETTE[1] },
@@ -31,7 +31,10 @@ let calMonth = null, selDay = null;
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem("pv-settings"));
-    if (s && Array.isArray(s.refs)) return { ...DEFAULT, ...s };
+    if (s && Array.isArray(s.refs)) {
+      if (!s.title || s.title === "Pallavolo Ozzano") s.title = "Volley Calendar"; // vecchio titolo fisso
+      return { ...DEFAULT, ...s };
+    }
   } catch (e) { /* prima apertura */ }
   return structuredClone(DEFAULT);
 }
@@ -287,10 +290,106 @@ function renderSettings() {
   $("#installBtn").hidden = !deferredInstall;
 }
 function render() {
-  $("#title").textContent = S.title || "Calendario Pallavolo";
+  $("#title").textContent = S.title || "Volley Calendar";
   const upd = Object.values(DATA).map((d) => d.updated).filter(Boolean).sort().pop();
-  $("#subtitle").textContent = upd ? `Aggiornato ${new Date(upd).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "Partite dal sito FIPAV";
-  renderList(); renderCal(); renderSettings();
+  const teams = [...new Set(S.refs.map((r) => r.t).filter(Boolean))].join(", ");
+  $("#subtitle").textContent = [teams ? `🏐 ${teams}` : "", upd ? `agg. ${new Date(upd).toLocaleString("it-IT", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}` : "Partite dal sito FIPAV"].filter(Boolean).join(" · ");
+  renderList(); renderCal(); renderRank(); renderSettings();
+}
+
+
+// ---------- classifiche e statistiche ----------
+let rankSel = null; // refKey oppure "tot"
+const fmt = (n, d = 0) => (Number.isFinite(n) ? n.toLocaleString("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–");
+function teamStats(list) {
+  // list: [{m, t}] partite giocate della squadra seguita
+  const st = { g: 0, v: 0, p: 0, v30: 0, v32: 0, p23: 0, p03: 0, sf: 0, ss: 0, pf: 0, ps: 0, hv: 0, hp: 0, av: 0, ap: 0, form: [], best: null, streak: 0, streakW: null };
+  const played = list.filter(({ m }) => m.result).sort((x, y) => `${x.m.date}${x.m.time}`.localeCompare(`${y.m.date}${y.m.time}`));
+  for (const { m, t } of played) {
+    const [a, b] = m.result.split("-").map(Number);
+    const home = isMe(m.home, t);
+    const my = home ? a : b, th = home ? b : a;
+    const won = my > th;
+    st.g++; won ? st.v++ : st.p++;
+    if (won) (th === 2 ? st.v32++ : st.v30++); else (my === 2 ? st.p23++ : st.p03++);
+    st.sf += my; st.ss += th;
+    let pf = 0, ps = 0;
+    for (const s of m.sets) { const [x, y] = s.split("-").map(Number); pf += home ? x : y; ps += home ? y : x; }
+    st.pf += pf; st.ps += ps;
+    if (home) (won ? st.hv++ : st.hp++); else (won ? st.av++ : st.ap++);
+    st.form.push({ won, res: `${my}-${th}`, opp: home ? m.away : m.home, date: m.date });
+    if (won && (!st.best || pf - ps > st.best.diff)) st.best = { diff: pf - ps, res: `${my}-${th}`, opp: home ? m.away : m.home };
+  }
+  for (let i = st.form.length - 1; i >= 0; i--) {
+    if (st.streakW === null) st.streakW = st.form[i].won;
+    if (st.form[i].won !== st.streakW) break;
+    st.streak++;
+  }
+  st.sets = st.sf + st.ss;
+  return st;
+}
+function statsHtml(st, title) {
+  if (!st.g) return `<div class="card"><h3 class="st-title">${esc(title)}</h3><p class="muted">Nessuna partita giocata ancora: le statistiche compariranno dopo i primi risultati.</p></div>`;
+  const pct = Math.round((st.v / st.g) * 100);
+  const bar = (a, b, ca, cb) => `<div class="bar"><i style="flex:${a || 0.0001};background:${ca}"></i><i style="flex:${b || 0.0001};background:${cb}"></i></div>`;
+  return `<div class="card stats">
+    <h3 class="st-title">${esc(title)}</h3>
+    <div class="kpis">
+      <div><b>${st.g}</b><span>giocate</span></div>
+      <div><b class="ok">${st.v}</b><span>vinte</span></div>
+      <div><b class="ko">${st.p}</b><span>perse</span></div>
+      <div><b>${pct}%</b><span>vittorie</span></div>
+    </div>
+    ${bar(st.v, st.p, "var(--ok)", "var(--ko)")}
+    <div class="st-row"><span>Vittorie 3-0 / 3-1</span><b>${st.v30}</b></div>
+    <div class="st-row"><span>Vittorie al tie-break (3-2)</span><b>${st.v32}</b></div>
+    <div class="st-row"><span>Sconfitte al tie-break (2-3)</span><b>${st.p23}</b></div>
+    <div class="st-row"><span>Sconfitte 0-3 / 1-3</span><b>${st.p03}</b></div>
+    <h4>Set</h4>
+    <div class="st-row"><span>Set vinti – persi</span><b>${st.sf} – ${st.ss}</b></div>
+    ${bar(st.sf, st.ss, "var(--ok)", "var(--ko)")}
+    <div class="st-row"><span>Quoziente set</span><b>${st.ss ? fmt(st.sf / st.ss, 2) : st.sf ? "∞" : "–"}</b></div>
+    <h4>Punti</h4>
+    <div class="st-row"><span>Punti fatti – subiti</span><b>${st.pf} – ${st.ps}</b></div>
+    ${bar(st.pf, st.ps, "var(--ok)", "var(--ko)")}
+    <div class="st-row"><span>Media punti per set</span><b>${fmt(st.pf / Math.max(1, st.sets), 1)} – ${fmt(st.ps / Math.max(1, st.sets), 1)}</b></div>
+    <div class="st-row"><span>Quoziente punti</span><b>${st.ps ? fmt(st.pf / st.ps, 3) : "–"}</b></div>
+    <h4>Casa e trasferta</h4>
+    <div class="st-row"><span>🏠 In casa (V–P)</span><b>${st.hv} – ${st.hp}</b></div>
+    <div class="st-row"><span>🚌 In trasferta (V–P)</span><b>${st.av} – ${st.ap}</b></div>
+    <h4>Forma</h4>
+    <div class="form">${st.form.slice(-5).map((f) => `<span class="${f.won ? "w" : "l"}" title="${esc(f.opp)}">${f.won ? "V" : "P"}<small>${esc(f.res)}</small></span>`).join("")}</div>
+    <div class="st-row"><span>Serie in corso</span><b>${st.streak} ${st.streakW ? (st.streak === 1 ? "vittoria" : "vittorie") : (st.streak === 1 ? "sconfitta" : "sconfitte")} di fila</b></div>
+    ${st.best ? `<div class="st-row"><span>Vittoria più netta</span><b>${esc(st.best.res)} vs ${esc(st.best.opp)} (+${st.best.diff})</b></div>` : ""}
+  </div>`;
+}
+function renderRank() {
+  const refs = S.refs.filter((r) => DATA[refKey(r)]);
+  if (!refs.length) { $("#rankChips").innerHTML = ""; $("#rankBody").innerHTML = `<div class="empty-state">Carico le classifiche…</div>`; return; }
+  if (!rankSel || (rankSel !== "tot" && !refs.some((r) => refKey(r) === rankSel))) rankSel = refKey(refs[0]);
+  $("#rankChips").innerHTML = refs.map((r) => `<button class="chip ${rankSel === refKey(r) ? "on" : ""}" data-k="${esc(refKey(r))}" style="--c:${r.color}">${esc(r.sh || r.n)}</button>`).join("") +
+    (refs.length > 1 ? `<button class="chip ${rankSel === "tot" ? "on" : ""}" data-k="tot" style="--c:var(--navy)">Totale stagione</button>` : "");
+  if (rankSel === "tot") {
+    const all = [];
+    for (const r of refs) for (const m of DATA[refKey(r)].matches) if (r.t && teamOk(m, r.t)) all.push({ m, t: r.t });
+    const teams = [...new Set(refs.map((r) => r.t).filter(Boolean))].join(", ");
+    $("#rankBody").innerHTML = statsHtml(teamStats(all), `Statistiche stagione · ${teams || "tutte le squadre"}`) +
+      `<p class="muted small center">Somma delle partite giocate in tutti i campionati seguiti.</p>`;
+    return;
+  }
+  const r = refs.find((x) => refKey(x) === rankSel), d = DATA[refKey(r)];
+  const rows = d.standings || [];
+  const played = rows.some((t) => t.pg > 0);
+  const table = rows.length ? `<div class="card rank" style="--c:${r.color}">
+      <h3 class="st-title">Classifica · ${esc(r.n || d.name)}</h3>
+      <div class="tbl"><table>
+        <thead><tr><th>#</th><th class="tm">Squadra</th><th>PT</th><th>G</th><th>V</th><th>P</th><th>SF</th><th>SS</th><th>QS</th><th>PF</th><th>PS</th><th>QP</th></tr></thead>
+        <tbody>${rows.map((t) => `<tr class="${isMe(t.team, r.t) ? "me" : ""}"><td>${t.pos}</td><td class="tm">${esc(t.team)}</td><td><b>${t.pt}</b></td><td>${t.pg}</td><td>${t.pv}</td><td>${t.pp}</td><td>${t.sf}</td><td>${t.ss}</td><td>${fmt(t.qs, 2)}</td><td>${t.pf}</td><td>${t.ps}</td><td>${fmt(t.qp, 2)}</td></tr>`).join("")}</tbody>
+      </table></div>
+      <p class="muted small">${played ? "" : "Nessuna partita giocata ancora. "}PT punti · G giocate · V vinte · P perse · SF/SS set fatti/subiti · QS quoziente set · PF/PS punti fatti/subiti · QP quoziente punti${d.standingsSource === "calcolata" ? " · classifica calcolata dai risultati" : " · fonte FIPAV"}</p>
+    </div>` : `<div class="card"><p class="muted">Classifica non disponibile per questo campionato.</p></div>`;
+  const list = r.t ? d.matches.filter((m) => teamOk(m, r.t)).map((m) => ({ m, t: r.t })) : [];
+  $("#rankBody").innerHTML = table + (r.t ? statsHtml(teamStats(list), `Statistiche · ${r.t}`) : `<p class="muted small center">Scegli una squadra da seguire per vedere le sue statistiche.</p>`);
 }
 
 // ---------- aggiunta / modifica campionato ----------
@@ -299,6 +398,7 @@ function openSheet(title, html) {
   $("#sheetBody").innerHTML = html;
   $("#sheet").showModal();
 }
+const defTeam = () => (S.refs.find((x) => x.t) || {}).t || "";
 async function pickCampionato() {
   const base = S.refs[0] || BOLOGNA;
   openSheet("Scegli il campionato", `<p class="muted small">Elenco dal sito FIPAV. Puoi anche incollare il link di una pagina calendario.</p>
@@ -312,7 +412,7 @@ async function pickCampionato() {
       const g = (k) => [...u.searchParams].find(([a]) => a.toLowerCase() === k.toLowerCase())?.[1] || "";
       const r = { b: u.origin, id: g("campionatoId"), s: g("stagioneId"), c: g("ComitatoId"), p: g("PId") };
       if (!r.id) throw new Error();
-      editRef({ ...r, t: "", color: PALETTE[S.refs.length % PALETTE.length] }, -1);
+      editRef({ ...r, t: defTeam(), color: PALETTE[S.refs.length % PALETTE.length] }, -1);
     } catch (e) { toast("Link non valido: deve contenere campionatoId"); }
   };
   try {
@@ -331,7 +431,7 @@ async function pickCampionato() {
     $("#campSearch").oninput = (e) => draw(e.target.value);
     $("#campList").onclick = (e) => {
       const b = e.target.closest(".opt"); if (!b) return;
-      editRef({ b: base.b || BOLOGNA.b, s: base.s, c: base.c, p: base.p, id: b.dataset.id, n: b.textContent, t: "", color: PALETTE[S.refs.length % PALETTE.length] }, -1);
+      editRef({ b: base.b || BOLOGNA.b, s: base.s, c: base.c, p: base.p, id: b.dataset.id, n: b.textContent, t: defTeam(), color: PALETTE[S.refs.length % PALETTE.length] }, -1);
     };
   } catch (e) {
     $("#campList").innerHTML = `<p class="muted">Non riesco a leggere l'elenco (${esc(e.message)}). Incolla il link della pagina calendario dal sito FIPAV.</p>`;
@@ -343,7 +443,8 @@ async function editRef(r, idx) {
     <div class="field"><span>Nome</span><input type="text" id="fName" value="${esc(r.n || "")}"></div>
     <div class="field"><span>Nome breve (per le etichette)</span><input type="text" id="fShort" value="${esc(r.sh || short(r.n))}" maxlength="14"></div>
     <div class="field"><span>Colore</span><div class="swatches">${PALETTE.map((c) => `<button type="button" class="sw ${c === r.color ? "on" : ""}" data-c="${c}" style="--c:${c}"></button>`).join("")}</div></div>
-    <div class="field"><span>Squadra da seguire</span><input type="text" id="fTeam" value="${esc(r.t || "")}" placeholder="es. Ozzano"></div>
+    <div class="field"><span>🏐 Quale squadra vuoi seguire?</span><input type="text" id="fTeam" value="${esc(r.t || "")}" placeholder="Tocca una squadra qui sotto o scrivi parte del nome"></div>
+    <button type="button" class="opt" id="fAll">Tutte le squadre del campionato</button>
     <div class="scroll" id="teamList"><p class="muted">Carico le squadre…</p></div>
     <div class="btns"><button type="button" class="btn" id="fSave">Salva</button>
     ${idx >= 0 ? `<button type="button" class="btn danger" id="fDel">Rimuovi</button>` : ""}</div>`);
@@ -366,6 +467,7 @@ async function editRef(r, idx) {
     if (!d.matches.length) $("#teamList").innerHTML = `<p class="muted">In questa pagina non trovo partite. Il calendario potrebbe non essere ancora pubblicato.</p>`;
   } catch (e) { $("#teamList").innerHTML = `<p class="muted">Non riesco a leggere il campionato (${esc(e.message)}).</p>`; }
   $("#fTeam").oninput = () => drawTeams(teams);
+  $("#fAll").onclick = () => { $("#fTeam").value = ""; drawTeams(teams); toast("Seguirai tutte le squadre"); };
   $("#teamList").onclick = (e) => { const b = e.target.closest(".opt"); if (!b) return; $("#fTeam").value = b.textContent; drawTeams(teams); };
   $("#fSave").onclick = () => {
     const nr = { ...r, n: $("#fName").value.trim(), sh: $("#fShort").value.trim(), t: $("#fTeam").value.trim(), color };
@@ -470,6 +572,9 @@ function bind() {
     hidden.has(c.dataset.k) ? hidden.delete(c.dataset.k) : hidden.add(c.dataset.k);
     renderList(); renderCal();
   };
+  $("#rankChips").onclick = (e) => { const c = e.target.closest(".chip"); if (!c) return; rankSel = c.dataset.k; renderRank(); };
+  $("#appTitle").value = S.title || "";
+  $("#appTitle").onchange = (e) => { S.title = e.target.value.trim() || "Volley Calendar"; save(); render(); };
   $("#prevM").onclick = () => { const [y, m] = calMonth.split("-").map(Number); const d = new Date(y, m - 2, 1); calMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; renderCal(); };
   $("#nextM").onclick = () => { const [y, m] = calMonth.split("-").map(Number); const d = new Date(y, m, 1); calMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; renderCal(); };
   $("#grid").onclick = (e) => { const d = e.target.closest(".day[data-d]"); if (!d) return; selDay = selDay === d.dataset.d ? null : d.dataset.d; renderCal(); };
