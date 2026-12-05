@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Calendario Pallavolo</title>
+  <meta name="theme-color" content="#16325C">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Pallavolo">
+  <script>try{var t=JSON.parse(localStorage.getItem("pv-settings")||"{}").theme;if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/icon-192.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bangers&family=Poppins:wght@400;600;700&display=swap">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <img src="/icons/icon-192.png" alt="" class="logo">
+      <div>
+        <h1 id="title">Calendario Pallavolo</h1>
+        <p id="subtitle">Partite dal sito FIPAV</p>
+      </div>
+    </div>
+    <div class="hdr-btns">
+      <button id="themeBtn" class="icon-btn" aria-label="Cambia tema">🎨</button>
+      <button id="refresh" class="icon-btn" aria-label="Aggiorna">⟳</button>
+    </div>
+  </header>
+
+  <main>
+    <section id="view-list" class="view active">
+      <div id="banner"></div>
+      <div id="next"></div>
+      <div class="filters" id="chips"></div>
+      <label class="toggle small"><input type="checkbox" id="showPast"> Mostra anche le partite giocate</label>
+      <div id="list"></div>
+    </section>
+
+    <section id="view-cal" class="view">
+      <div class="cal-head">
+        <button class="icon-btn dark" id="prevM" aria-label="Mese precedente">‹</button>
+        <h2 id="monthName"></h2>
+        <button class="icon-btn dark" id="nextM" aria-label="Mese successivo">›</button>
+      </div>
+      <div class="grid" id="grid"></div>
+      <div id="dayList"></div>
+    </section>
+
+    <section id="view-set" class="view">
+      <h2>Tema</h2>
+      <div class="themes" id="themes">
+        <button class="theme-opt" data-theme-opt="classico"><div class="pv pv-classico"></div><span>Classico</span></button>
+        <button class="theme-opt" data-theme-opt="manga"><div class="pv pv-manga"></div><span>Manga</span></button>
+        <button class="theme-opt" data-theme-opt="notte"><div class="pv pv-notte"></div><span>Notte</span></button>
+      </div>
+
+      <h2>Immagine della home</h2>
+      <div class="arts" id="arts"></div>
+      <input type="file" id="photoInput" accept="image/*" hidden>
+      <div class="btns" id="photoTools" hidden>
+        <button class="btn sm ghost" id="photoChange">📷 Cambia foto</button>
+        <button class="btn sm danger" id="photoRemove">Rimuovi foto</button>
+      </div>
+      <p class="muted small">La foto resta salvata solo su questo telefono.</p>
+
+      <h2>Campionati seguiti</h2>
+      <div id="refs"></div>
+      <button class="btn" id="addRef">+ Aggiungi campionato</button>
+
+      <h2>Notifiche</h2>
+      <div class="card">
+        <p class="muted" id="notifHint"></p>
+        <label class="toggle"><input type="checkbox" class="rem" value="3"> 3 giorni prima</label>
+        <label class="toggle"><input type="checkbox" class="rem" value="1"> 1 giorno prima</label>
+        <label class="toggle"><input type="checkbox" class="rem" value="0"> Il giorno della partita</label>
+        <label class="toggle"><input type="checkbox" id="changes"> Avvisami se una partita viene spostata</label>
+        <label class="row">Ora dei promemoria
+          <select id="hour"></select>
+        </label>
+        <div class="btns">
+          <button class="btn" id="notifOn">Attiva notifiche</button>
+          <button class="btn ghost" id="notifTest" hidden>Invia una prova</button>
+          <button class="btn ghost" id="notifOff" hidden>Disattiva</button>
+        </div>
+      </div>
+
+      <h2>Google Calendar</h2>
+      <div class="card">
+        <p class="muted">Collega un calendario che si aggiorna da solo quando la FIPAV cambia date, orari o palestre. Contiene solo le partite delle squadre che segui.</p>
+        <div class="btns">
+          <a class="btn" id="gcal" target="_blank" rel="noopener">Aggiungi a Google Calendar</a>
+          <a class="btn ghost" id="ical">Calendario iPhone</a>
+          <button class="btn ghost" id="copyIcs">Copia link</button>
+        </div>
+        <p class="muted small">Se aggiungi o togli un campionato, ricollega il calendario.</p>
+      </div>
+
+      <h2>App</h2>
+      <div class="card">
+        <p class="muted" id="installHint"></p>
+        <button class="btn" id="installBtn" hidden>Installa l'app</button>
+        <button class="btn ghost" id="share">Condividi l'app</button>
+      </div>
+      <p class="muted small center">Dati: portale FIPAV. Verifica sempre date e orari sul sito ufficiale.</p>
+    </section>
+  </main>
+
+  <nav class="tabs">
+    <button data-view="list" class="active"><span>🏐</span>Partite</button>
+    <button data-view="cal"><span>📅</span>Calendario</button>
+    <button data-view="set"><span>⚙️</span>Impostazioni</button>
+  </nav>
+
+  <dialog id="sheet">
+    <form method="dialog" class="sheet">
+      <div class="sheet-head"><h3 id="sheetTitle"></h3><button class="icon-btn dark" value="close" aria-label="Chiudi">✕</button></div>
+      <div id="sheetBody"></div>
+    </form>
+  </dialog>
+  <div id="toast" role="status"></div>
+  <script src="/app.js" type="module"></script>
+</body>
+</html>

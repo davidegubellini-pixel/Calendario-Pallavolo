@@ -1,0 +1,237 @@
+import { pageUrl, refFromUrl, parseCampionato, parseCampionatiList, htmlToLines, DEFAULT_BASE } from "./fipav.js";
+import { getVapid, sendPush, b64u, unb64u } from "./push.js";
+import { buildIcs } from "./ics.js";
+
+const TZ = "Europe/Rome";
+const json = (data, status = 200, extra = {}) =>
+  new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json; charset=utf-8", "access-control-allow-origin": "*", ...extra } });
+
+function normRef(q) {
+  const get = (k) => (q.get ? q.get(k) : q[k]) || "";
+  let ref = { id: get("id"), s: get("s"), c: get("c"), p: get("p"), base: get("base") || DEFAULT_BASE };
+  const url = get("url");
+  if (url) ref = { ...ref, ...refFromUrl(url) };
+  if (!/^https:\/\/[a-z0-9.-]+\.federvolley\.it$/i.test(ref.base)) throw new Error("Sono ammessi solo link del sito federvolley.it");
+  return ref;
+}
+const campKey = (ref) => `camp:${new URL(ref.base).host}:${ref.id}`;
+
+async function fetchHtml(url) {
+  const r = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (compatible; CalendarioPallavolo/1.0)", "accept-language": "it-IT,it" }, cf: { cacheTtl: 300 } });
+  if (!r.ok) throw new Error(`Il sito FIPAV ha risposto ${r.status}`);
+  return r.text();
+}
+
+// Legge (dalla cache o dal sito) un campionato. Ritorna {data, changes}.
+async function getCamp(env, ref, maxAgeMin = 60) {
+  const key = campKey(ref);
+  const old = await env.KV.get(key, "json");
+  if (old && Date.now() - old.at < maxAgeMin * 60000) return { data: old.data, changes: [] };
+  let data;
+  try {
+    data = parseCampionato(await fetchHtml(pageUrl(ref)), ref);
+  } catch (e) {
+    if (old) return { data: old.data, changes: [], stale: true };
+    throw e;
+  }
+  if (!data.matches.length && old) return { data: old.data, changes: [], stale: true };
+  data.updated = new Date().toISOString();
+  const changes = [];
+  if (old) {
+    const prev = new Map(old.data.matches.map((m) => [m.gara, m]));
+    for (const m of data.matches) {
+      const p = prev.get(m.gara);
+      if (p && p.date && (p.date !== m.date || p.time !== m.time || p.venue !== m.venue)) changes.push({ before: p, after: m });
+    }
+  }
+  await env.KV.put(key, JSON.stringify({ at: Date.now(), data }));
+  if (changes.length) {
+    const log = ((await env.KV.get(`chg:${key}`, "json")) || []).filter((c) => Date.now() - c.at < 7 * 86400000);
+    for (const c of changes) log.push({ at: Date.now(), ...c });
+    await env.KV.put(`chg:${key}`, JSON.stringify(log.slice(-60)));
+  }
+  return { data, changes };
+}
+
+function romeNow() {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hour12: false })
+    .formatToParts(new Date()).map((p) => [p.type, p.value]));
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, hour: +parts.hour % 24 };
+}
+function addDays(date, n) {
+  const d = new Date(date + "T12:00:00Z");
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+const teamMatch = (m, team) => {
+  const t = (team || "").toLowerCase().trim();
+  return !t || m.home.toLowerCase().includes(t) || m.away.toLowerCase().includes(t);
+};
+const GG = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];
+const fmtDate = (d) => { const x = new Date(d + "T12:00:00Z"); return `${GG[x.getUTCDay()]} ${x.getUTCDate()}/${x.getUTCMonth() + 1}`; };
+
+async function subId(endpoint) {
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(endpoint)));
+  return [...h.slice(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function encodeToken(obj) { return b64u(new TextEncoder().encode(JSON.stringify(obj))); }
+function decodeToken(t) { return JSON.parse(new TextDecoder().decode(unb64u(t))); }
+
+async function handleIcs(env, token) {
+  const cfg = decodeToken(token);
+  const items = [];
+  for (const r of cfg.r || []) {
+    const ref = normRef({ id: r.id, s: r.s, c: r.c, p: r.p, base: r.b || DEFAULT_BASE });
+    try {
+      const { data } = await getCamp(env, ref, 120);
+      const camp = { id: ref.id, name: r.n || data.name, short: r.sh || r.n || data.name };
+      for (const m of data.matches) if (teamMatch(m, r.t)) items.push({ m, camp });
+    } catch (e) { /* salta il campionato non raggiungibile */ }
+  }
+  items.sort((a, b) => `${a.m.date}${a.m.time}`.localeCompare(`${b.m.date}${b.m.time}`));
+  return new Response(buildIcs(items, cfg.name || "Partite pallavolo", cfg.rem || []), {
+    headers: { "content-type": "text/calendar; charset=utf-8", "cache-control": "public, max-age=1800" },
+  });
+}
+
+async function runReminders(env) {
+  const origin = (await env.KV.get("origin")) || "";
+  const subject = env.VAPID_SUBJECT || (origin ? origin : "mailto:calendario@example.com");
+  const now = romeNow();
+  const list = await env.KV.list({ prefix: "sub:" });
+  const subs = [];
+  for (const k of list.keys) {
+    const s = await env.KV.get(k.name, "json");
+    if (s) subs.push({ key: k.name, ...s });
+  }
+  if (!subs.length) return { subs: 0, sent: 0 };
+  // aggiorna ogni campionato seguito una sola volta
+  const camps = new Map();
+  for (const s of subs) for (const r of s.prefs.refs || []) {
+    const ref = normRef({ id: r.id, s: r.s, c: r.c, p: r.p, base: r.b || DEFAULT_BASE });
+    if (!camps.has(campKey(ref))) camps.set(campKey(ref), ref);
+  }
+  const loaded = new Map();
+  for (const [k, ref] of camps) {
+    try {
+      const got = await getCamp(env, ref, 170);
+      got.changes = ((await env.KV.get(`chg:${k}`, "json")) || []).filter((c) => Date.now() - c.at < 3 * 86400000);
+      loaded.set(k, got);
+    } catch (e) { /* riprova al prossimo giro */ }
+  }
+  let sent = 0;
+  for (const s of subs) {
+    const p = s.prefs;
+    const hour = Number.isFinite(+p.hour) ? +p.hour : 9;
+    const rem = p.reminders || [];
+    const msgs = [];
+    for (const r of p.refs || []) {
+      const ref = normRef({ id: r.id, s: r.s, c: r.c, p: r.p, base: r.b || DEFAULT_BASE });
+      const got = loaded.get(campKey(ref));
+      if (!got) continue;
+      const short = r.sh || r.n || got.data.name;
+      for (const m of got.data.matches) {
+        if (!m.date || m.date < now.date || !teamMatch(m, r.t)) continue;
+        for (const d of rem) {
+          if (addDays(m.date, -d) !== now.date) continue;
+          const mh = m.time ? +m.time.slice(0, 2) : 12;
+          const when = d === 0 ? Math.min(hour, Math.max(6, mh - 3)) : hour;
+          if (now.hour < when) continue;
+          const sk = `sent:${s.key.slice(4)}:${ref.id}:${m.gara}:${d}:${m.date}`;
+          if (await env.KV.get(sk)) continue;
+          const lead = d === 0 ? "Oggi" : d === 1 ? "Domani" : `Tra ${d} giorni`;
+          msgs.push({ sk, data: {
+            title: `🏐 ${lead}: ${short}`,
+            body: `${m.home} – ${m.away}\n${fmtDate(m.date)}${m.time ? " ore " + m.time : ""}${m.venue ? " · " + m.venue : ""}`,
+            url: `/?gara=${ref.id}-${m.gara}`, tag: `${ref.id}-${m.gara}-${d}`,
+          } });
+        }
+      }
+      if (p.changes !== false) for (const c of got.changes) {
+        const m = c.after;
+        if (!teamMatch(m, r.t) || !m.date || m.date < now.date || c.at < (s.at || 0)) continue;
+        msgs.push({ sk: `sentchg:${s.key.slice(4)}:${ref.id}:${m.gara}:${m.date}${m.time}:${(m.venue || "").slice(0, 20)}`, data: {
+          title: `⚠️ Partita modificata: ${short}`,
+          body: `${m.home} – ${m.away}\nOra: ${fmtDate(m.date)}${m.time ? " ore " + m.time : ""}${m.venue ? " · " + m.venue : ""}\n(prima: ${fmtDate(c.before.date)} ${c.before.time || ""})`,
+          url: `/?gara=${ref.id}-${m.gara}`, tag: `chg-${ref.id}-${m.gara}`,
+        } });
+      }
+    }
+    for (const msg of msgs) {
+      if (msg.sk && msg.sk.startsWith("sentchg:") && (await env.KV.get(msg.sk))) continue;
+      const status = await sendPush({ ...env, VAPID_SUBJECT: subject }, s.sub, msg.data).catch(() => 0);
+      if (status === 404 || status === 410) { await env.KV.delete(s.key); break; }
+      if (status >= 200 && status < 300) {
+        sent++;
+        if (msg.sk) await env.KV.put(msg.sk, "1", { expirationTtl: 8 * 86400 });
+      }
+    }
+  }
+  return { subs: subs.length, sent };
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    const path = url.pathname;
+    try {
+      if (path.startsWith("/api/") || path.startsWith("/cal/")) {
+        ctx.waitUntil(env.KV.get("origin").then((o) => (o !== url.origin ? env.KV.put("origin", url.origin) : null)));
+      }
+      if (path === "/api/campionato") {
+        const ref = normRef(url.searchParams);
+        if (!/^\d+$/.test(ref.id)) return json({ error: "Manca l'id del campionato" }, 400);
+        const { data, stale } = await getCamp(env, ref, url.searchParams.get("fresh") ? 0 : 60);
+        return json({ ...data, ref, stale: !!stale });
+      }
+      if (path === "/api/campionati") {
+        const ref = normRef(url.searchParams);
+        const html = await fetchHtml(pageUrl({ ...ref, id: ref.id || "" }));
+        return json({ ref, campionati: parseCampionatiList(html) }, 200, { "cache-control": "public, max-age=3600" });
+      }
+      if (path === "/api/debug") {
+        const ref = normRef(url.searchParams);
+        const html = await fetchHtml(pageUrl(ref));
+        const lines = htmlToLines(html);
+        const i = lines.findIndex((l) => /Gara\s*n/i.test(l));
+        return json({ url: pageUrl(ref), htmlLength: html.length, firstMatchAt: i, sample: lines.slice(Math.max(0, i - 5), i + 80) });
+      }
+      if (path === "/api/vapid") return json({ key: (await getVapid(env)).pub });
+      if (path === "/api/subscribe" && request.method === "POST") {
+        const { sub, prefs } = await request.json();
+        if (!sub || !sub.endpoint || !sub.keys) return json({ error: "Iscrizione non valida" }, 400);
+        await env.KV.put(`sub:${await subId(sub.endpoint)}`, JSON.stringify({ sub, prefs, at: Date.now() }));
+        return json({ ok: true });
+      }
+      if (path === "/api/unsubscribe" && request.method === "POST") {
+        const { endpoint } = await request.json();
+        await env.KV.delete(`sub:${await subId(endpoint)}`);
+        return json({ ok: true });
+      }
+      if (path === "/api/test" && request.method === "POST") {
+        const { endpoint } = await request.json();
+        const s = await env.KV.get(`sub:${await subId(endpoint)}`, "json");
+        if (!s) return json({ error: "Notifiche non attive su questo telefono" }, 404);
+        const status = await sendPush({ ...env, VAPID_SUBJECT: env.VAPID_SUBJECT || url.origin }, s.sub, {
+          title: "🏐 Notifiche attive!", body: "Riceverai qui i promemoria delle partite.", url: "/", tag: "test",
+        });
+        return json({ ok: status >= 200 && status < 300, status });
+      }
+      if (path === "/api/run" && url.searchParams.get("key") && url.searchParams.get("key") === env.ADMIN_KEY) {
+        return json(await runReminders(env));
+      }
+      const cal = path.match(/^\/cal\/([A-Za-z0-9_-]+)\.ics$/);
+      if (cal) return await handleIcs(env, cal[1]);
+      if (path === "/api/ics-token" && request.method === "POST") {
+        return json({ token: encodeToken(await request.json()) });
+      }
+    } catch (e) {
+      return json({ error: e.message || String(e) }, 500);
+    }
+    return env.ASSETS.fetch(request);
+  },
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(runReminders(env));
+  },
+};

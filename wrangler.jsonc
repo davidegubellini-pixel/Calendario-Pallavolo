@@ -1,0 +1,13 @@
+{
+  // Configurazione Cloudflare. L'unica cosa da cambiare è "id" dentro kv_namespaces (vedi GUIDA).
+  "name": "calendario-pallavolo",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./public", "binding": "ASSETS" },
+  "kv_namespaces": [
+    { "binding": "KV", "id": "INCOLLA_QUI_ID_KV" }
+  ],
+  // Controllo del sito FIPAV e invio promemoria: ogni ora (orario UTC).
+  "triggers": { "crons": ["5 * * * *"] },
+  "observability": { "enabled": true }
+}
