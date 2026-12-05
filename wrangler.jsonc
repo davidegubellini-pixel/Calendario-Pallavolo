@@ -5,7 +5,7 @@
   "compatibility_date": "2026-11-01",
   "assets": { "directory": "./public", "binding": "ASSETS" },
   "kv_namespaces": [
-    { "binding": "KV", "id": "INCOLLA_QUI_ID_KV" }
+    { "binding": "KV", "id": "b40de3caec7b48b6adadd8e85eb5379e" }
   ],
   // Controllo del sito FIPAV e invio promemoria: ogni ora (orario UTC).
   "triggers": { "crons": ["5 * * * *"] },
