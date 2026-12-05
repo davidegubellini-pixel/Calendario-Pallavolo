@@ -73,6 +73,7 @@ function titleCase(s) {
 }
 
 export function parseMatches(lines) {
+    lines = lines.reduce((a, l) => { if (a.length && /^G\.?\s*\d+\s*[-–]$/.test(a[a.length - 1]) && /^Gara\s*n/i.test(l)) a[a.length - 1] += " " + l; else a.push(l); return a; }, []);
   const heads = [];
   lines.forEach((l, i) => { if (HEAD.test(l)) heads.push(i); });
   const out = [];
