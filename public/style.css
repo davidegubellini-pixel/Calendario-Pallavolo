@@ -348,3 +348,5 @@ dialog::backdrop { background: rgba(10, 20, 40, .45); }
 
 .icon-btn { display: inline-flex; align-items: center; justify-content: center; }
 .icon-btn svg { display: block; }
+.logo { width: 48px; height: 48px; border-radius: 0; object-fit: contain; filter: drop-shadow(0 2px 6px rgba(0,0,0,.35)); }
+[data-theme="tech"] .logo { border-radius: 0; box-shadow: none; filter: drop-shadow(0 0 10px rgba(34,211,238,.45)); }
