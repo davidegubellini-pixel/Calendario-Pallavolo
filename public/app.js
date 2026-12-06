@@ -98,12 +98,16 @@ async function loadAll(fresh = false) {
   if (errs.length) toast(`Non riesco ad aggiornare ${errs.length === 1 ? errs[0] : errs.length + " campionati"}`);
   else if (fresh) toast("Calendario aggiornato");
 }
-function allMatches() {
+// withOthers: aggiunge anche le partite delle altre squadre del campionato
+function allMatches(withOthers = false) {
   const out = [];
   for (const r of S.refs) {
     const d = DATA[refKey(r)];
     if (!d) continue;
-    for (const m of d.matches) if (teamOk(m, r.t)) out.push({ ...m, ref: r });
+    for (const m of d.matches) {
+      const mine = teamOk(m, r.t);
+      if (mine || withOthers) out.push({ ...m, ref: r, mine });
+    }
   }
   return out.sort((a, b) => `${a.date || "9"}${a.time || ""}`.localeCompare(`${b.date || "9"}${b.time || ""}`));
 }
@@ -148,11 +152,12 @@ function matchCard(m) {
   const past = m.date && m.date < todayStr();
   const home = isMe(m.home, m.ref.t);
   const res = m.result ? `<span class="res">${esc(m.result)}</span>${m.sets.length ? ` <span class="sets">(${esc(m.sets.join(", "))})</span>` : ""}` : "";
-  return `<article class="match ${past ? "past" : ""}" id="g-${esc(m.ref.id)}-${esc(m.gara)}" style="--c:${m.ref.color}">
+  const other = m.mine === false;
+  return `<article class="match ${past ? "past" : ""} ${other ? "other" : ""}" id="g-${esc(m.ref.id)}-${esc(m.gara)}" style="--c:${m.ref.color}">
     ${m.date ? dateBadge(m) : ""}
     <div class="info">
       <div class="meta"><span>${esc(m.time ? "ore " + m.time : "orario da definire")} · ${esc(m.ref.sh || m.ref.n)}</span>
-        <span class="tag ${home ? "home" : ""}">${home ? "IN CASA" : "TRASFERTA"}</span></div>
+        ${other ? `<span class="tag oth">ALTRE SQUADRE</span>` : `<span class="tag ${home ? "home" : ""}">${home ? "IN CASA" : "TRASFERTA"}</span>`}</div>
       <div class="teams"><span class="${isMe(m.home, m.ref.t) ? "me" : ""}">${esc(m.home)}</span> – <span class="${isMe(m.away, m.ref.t) ? "me" : ""}">${esc(m.away)}</span></div>
       ${res ? `<div>${res}</div>` : ""}
       ${m.venue || m.address ? `<div class="venue">📍 ${esc([m.venue, m.address].filter(Boolean).join(" · "))}</div>` : ""}
@@ -170,10 +175,10 @@ function countdown(m) {
   return `Tra ${Math.ceil(t / 86400000)} giorni`;
 }
 function renderList() {
-  const all = allMatches().filter((m) => !hidden.has(refKey(m.ref)));
+  const all = allMatches(!!S.others).filter((m) => !hidden.has(refKey(m.ref)));
   const today = todayStr();
   const showPast = $("#showPast").checked;
-  const next = all.find((m) => m.date && m.date >= today);
+  const next = all.find((m) => m.mine && m.date && m.date >= today);
   $("#next").innerHTML = next ? `<div class="hero">${heroArt()}
       <div class="lbl">Prossima partita · ${esc(next.ref.sh || next.ref.n)}</div>
       <div class="teams">${esc(next.home)} – ${esc(next.away)}</div>
@@ -205,9 +210,9 @@ function renderList() {
   $("#list").innerHTML = html;
 }
 function renderCal() {
-  const all = allMatches().filter((m) => m.date && !hidden.has(refKey(m.ref)));
+  const all = allMatches(!!S.others).filter((m) => m.date && !hidden.has(refKey(m.ref)));
   if (!calMonth) {
-    const n = all.find((m) => m.date >= todayStr());
+    const n = all.find((m) => m.mine && m.date >= todayStr());
     calMonth = (n ? n.date : todayStr()).slice(0, 7);
   }
   const [y, mo] = calMonth.split("-").map(Number);
@@ -224,7 +229,7 @@ function renderCal() {
     const ds = `${calMonth}-${String(d).padStart(2, "0")}`;
     const ms = by[d] || [];
     html += `<button class="day ${ms.length ? "has" : ""} ${ds === today ? "today" : ""} ${selDay === ds ? "sel" : ""}" data-d="${ds}">${d}
-      <div class="dots">${ms.map((m) => `<i class="dot" style="--c:${m.ref.color}"></i>`).join("")}</div></button>`;
+      <div class="dots">${ms.map((m) => `<i class="dot ${m.mine ? "" : "other"}" style="--c:${m.ref.color}"></i>`).join("")}</div></button>`;
   }
   $("#grid").innerHTML = html;
   const shown = selDay && selDay.startsWith(calMonth) ? all.filter((m) => m.date === selDay) : all.filter((m) => m.date.startsWith(calMonth));
@@ -595,6 +600,12 @@ function bind() {
   };
   $("#themes").onclick = (e) => { const b = e.target.closest(".theme-opt"); if (b) setTheme(b.dataset.themeOpt); };
   $("#showPast").onchange = renderList;
+  $("#showOthers").checked = !!S.others;
+  $("#showOthers").onchange = (e) => {
+    S.others = e.target.checked;
+    try { localStorage.setItem("pv-settings", JSON.stringify(S)); } catch (err) { /* ignora */ }
+    renderList(); renderCal();
+  };
   $("#chips").onclick = (e) => {
     const c = e.target.closest(".chip"); if (!c) return;
     hidden.has(c.dataset.k) ? hidden.delete(c.dataset.k) : hidden.add(c.dataset.k);
