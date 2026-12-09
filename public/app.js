@@ -387,6 +387,65 @@ function statsHtml(st, title) {
     ${st.best ? `<div class="st-row"><span>Vittoria più netta</span><b>${esc(st.best.res)} vs ${esc(st.best.opp)} (+${st.best.diff})</b></div>` : ""}
   </div>`;
 }
+
+// ---------- proiezione di fine campionato ----------
+// Modello semplice: forza = punti per partita (con un valore di partenza prudente);
+// per ogni partita da giocare la probabilità di vittoria è forzaA / (forzaA + forzaB).
+const normT = (s) => String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+function projection(d) {
+  const rows = (d.standings || []).filter((t) => t.team);
+  if (!rows.length || !rows.some((t) => t.pg > 0)) return null;
+  const T = new Map(rows.map((t) => [normT(t.team), { team: t.team, pt: t.pt, pg: t.pg, rem: 0, exp: 0 }]));
+  const find = (name) => { const k = normT(name); if (T.has(k)) return T.get(k); for (const [kk, v] of T) if (kk.includes(k) || k.includes(kk)) return v; return null; };
+  const str = (t) => (t.pt + 1.5) / (t.pg + 1);
+  const left = d.matches.filter((m) => !m.result && m.home && m.away);
+  const fixtures = [];
+  for (const m of left) {
+    const H = find(m.home), A = find(m.away);
+    if (!H || !A) continue;
+    const pH = str(H) / (str(H) + str(A));
+    H.rem++; A.rem++;
+    H.exp += pH * 2.7 + (1 - pH) * 0.3; A.exp += (1 - pH) * 2.7 + pH * 0.3;
+    fixtures.push({ m, H, A, pH });
+  }
+  const list = [...T.values()].map((t) => ({ ...t, proj: t.pt + t.exp, max: t.pt + 3 * t.rem }));
+  list.sort((x, y) => y.proj - x.proj || y.pt - x.pt);
+  list.forEach((t, i) => (t.ppos = i + 1));
+  return { list, fixtures, find };
+}
+function projectionHtml(d, r) {
+  const P = projection(d);
+  if (!P) return `<div class="card"><h3 class="st-title">Proiezione fine campionato</h3><p class="muted">La proiezione comparirà dopo le prime partite giocate.</p></div>`;
+  const me = r.t ? P.list.find((t) => isMe(t.team, r.t)) : null;
+  let html = `<div class="card proj" style="--c:${r.color}"><h3 class="st-title">Proiezione fine campionato</h3>`;
+  if (me) {
+    const pct = me.max ? Math.round((me.pt / me.max) * 100) : 100, pctP = me.max ? Math.round((me.proj / me.max) * 100) : 100;
+    html += `<div class="kpis">
+        <div><b>${me.pt}</b><span>punti ora</span></div>
+        <div><b>≈ ${Math.round(me.proj)}</b><span>punti previsti</span></div>
+        <div><b>${me.ppos}ª</b><span>posizione stimata</span></div>
+        <div><b>${me.rem}</b><span>partite rimaste</span></div>
+      </div>
+      <div class="pbar"><i class="now" style="width:${pct}%"></i><i class="exp" style="left:${pct}%;width:${Math.max(0, pctP - pct)}%"></i><em style="left:${pctP}%"></em></div>
+      <div class="st-row"><span>Se le perdesse tutte / se le vincesse tutte</span><b>${me.pt} – ${me.max} punti</b></div>`;
+    const same = (x) => normT(x.team) === normT(me.team);
+    const mine = P.fixtures.filter((f) => same(f.H) || same(f.A)).sort((x, y) => `${x.m.date}${x.m.time}`.localeCompare(`${y.m.date}${y.m.time}`));
+    if (mine.length) {
+      html += `<h4>Partite rimaste e probabilità di vittoria</h4>` + mine.map((f) => {
+        const home = same(f.H), opp = home ? f.A.team : f.H.team, p = Math.round((home ? f.pH : 1 - f.pH) * 100);
+        const lvl = p >= 60 ? "hi" : p >= 40 ? "mid" : "lo";
+        const dt = f.m.date ? new Date(f.m.date + "T12:00:00").toLocaleDateString("it-IT", { day: "numeric", month: "short" }) : "";
+        return `<div class="st-row fx"><span>${esc(dt)} · ${home ? "🏠" : "🚌"} ${esc(opp)}</span><b class="pp ${lvl}">${p}%</b></div>`;
+      }).join("");
+    }
+  }
+  html += `<h4>Classifica prevista</h4><div class="tbl"><table><thead><tr><th>#</th><th class="tm">Squadra</th><th>PT ora</th><th>Rimaste</th><th>Previsti</th><th>Max</th></tr></thead><tbody>
+    ${P.list.map((t) => `<tr class="${r.t && isMe(t.team, r.t) ? "me" : ""}"><td>${t.ppos}</td><td class="tm">${esc(t.team)}</td><td>${t.pt}</td><td>${t.rem}</td><td><b>${Math.round(t.proj)}</b></td><td>${t.max}</td></tr>`).join("")}
+    </tbody></table></div>
+    <p class="muted small">Stima basata sui punti fatti finora da ogni squadra e sulle partite che restano in calendario: più partite si giocano, più diventa affidabile. È solo un gioco statistico, in campo può succedere di tutto!</p></div>`;
+  return html;
+}
+
 function renderRank() {
   const refs = S.refs.filter((r) => DATA[refKey(r)]);
   if (!refs.length) { $("#rankChips").innerHTML = ""; $("#rankBody").innerHTML = `<div class="empty-state">Carico le classifiche…</div>`; return; }
@@ -413,7 +472,7 @@ function renderRank() {
       <p class="muted small">${played ? "" : "Nessuna partita giocata ancora. "}PT punti · G giocate · V vinte · P perse · SF/SS set fatti/subiti · QS quoziente set · PF/PS punti fatti/subiti · QP quoziente punti${d.standingsSource === "calcolata" ? " · classifica calcolata dai risultati" : " · fonte FIPAV"}</p>
     </div>` : `<div class="card"><p class="muted">Classifica non disponibile per questo campionato.</p></div>`;
   const list = r.t ? d.matches.filter((m) => teamOk(m, r.t)).map((m) => ({ m, t: r.t })) : [];
-  $("#rankBody").innerHTML = table + (r.t ? statsHtml(teamStats(list), `Statistiche · ${r.t}`) : `<p class="muted small center">Scegli una squadra da seguire per vedere le sue statistiche.</p>`);
+  $("#rankBody").innerHTML = table + projectionHtml(d, r) + (r.t ? statsHtml(teamStats(list), `Statistiche · ${r.t}`) : `<p class="muted small center">Scegli una squadra da seguire per vedere le sue statistiche.</p>`);
 }
 
 // ---------- aggiunta / modifica campionato ----------
