@@ -12,7 +12,7 @@ const DEFAULT = {
     { ...BOLOGNA, id: "93140", t: "Ozzano", n: "Under 15 Femminile", sh: "U15", color: PALETTE[2] },
     { ...BOLOGNA, id: "93829", t: "Ozzano", n: "Trofeo Benuzzi", sh: "Benuzzi", color: PALETTE[3] },
   ],
-  reminders: [3, 1, 0], hour: 9, changes: true, notif: false, theme: "classico", art: "ragazza",
+  reminders: [3, 1, 0], hour: 9, changes: true, notif: false, theme: "classico", art: "ragazza", live: "",
 };
 
 const $ = (s) => document.querySelector(s);
@@ -113,6 +113,10 @@ function allMatches(withOthers = false) {
 }
 
 // ---------- link utili ----------
+// link della diretta: quello del campionato, altrimenti quello generale
+function normUrl(u) { u = String(u || "").trim(); if (!u) return ""; if (!/^https?:\/\//i.test(u)) u = "https://" + u; try { return new URL(u).href; } catch (e) { return ""; } }
+function liveUrl(m) { return m.mine === false ? "" : normUrl(m.ref.live || S.live); }
+const liveBtn = (m, extra = "") => { const u = liveUrl(m); return u ? `<a class="btn sm live ${extra}" href="${esc(u)}" target="_blank" rel="noopener"><i class="rec"></i>Guarda la diretta</a>` : ""; };
 function mapsUrl(m) {
   if (m.maps) return m.maps;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([m.venue, m.address].filter(Boolean).join(", "))}`;
@@ -162,6 +166,7 @@ function matchCard(m) {
       ${res ? `<div>${res}</div>` : ""}
       ${m.venue || m.address ? `<div class="venue">📍 ${esc([m.venue, m.address].filter(Boolean).join(" · "))}</div>` : ""}
       ${past ? "" : `<div class="btns">
+        ${m.date === todayStr() ? liveBtn(m) : ""}
         <a class="btn sm" href="${esc(mapsUrl(m))}" target="_blank" rel="noopener">🧭 Portami in palestra</a>
         ${m.date ? `<a class="btn sm ghost" href="${esc(gcalUrl(m))}" target="_blank" rel="noopener">📅 Aggiungi al calendario</a>` : ""}
       </div>`}
@@ -185,7 +190,7 @@ function renderList() {
       <div class="when">${esc(new Date(next.date + "T12:00:00").toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }))}${next.time ? " · ore " + esc(next.time) : ""}</div>
       ${next.venue ? `<div class="when">📍 ${esc(next.venue)}</div>` : ""}
       <span class="count">${countdown(next)}</span>
-      <div class="btns"><a class="btn sm" style="background:var(--sun);color:var(--navy)" href="${esc(mapsUrl(next))}" target="_blank" rel="noopener">🧭 Portami in palestra</a>
+      <div class="btns">${next.date === today ? liveBtn(next) : ""}<a class="btn sm" style="background:var(--sun);color:var(--navy)" href="${esc(mapsUrl(next))}" target="_blank" rel="noopener">🧭 Portami in palestra</a>
       <a class="btn sm ghost" href="${esc(gcalUrl(next))}" target="_blank" rel="noopener">📅 Calendario</a></div></div>` : "";
   $("#chips").innerHTML = S.refs.length > 1 ? S.refs.map((r) =>
     `<button class="chip ${hidden.has(refKey(r)) ? "" : "on"}" data-k="${esc(refKey(r))}" style="--c:${r.color}">${esc(r.sh || r.n)}</button>`).join("") : "";
@@ -526,6 +531,7 @@ async function editRef(r, idx) {
     <div class="field"><span>Nome</span><input type="text" id="fName" value="${esc(r.n || "")}"></div>
     <div class="field"><span>Nome breve (per le etichette)</span><input type="text" id="fShort" value="${esc(r.sh || short(r.n))}" maxlength="14"></div>
     <div class="field"><span>Colore</span><div class="swatches">${PALETTE.map((c) => `<button type="button" class="sw ${c === r.color ? "on" : ""}" data-c="${c}" style="--c:${c}"></button>`).join("")}</div></div>
+    <div class="field"><span>🔴 Link della diretta per questo campionato (facoltativo)</span><input type="url" id="fLive" value="${esc(r.live || "")}" placeholder="Se vuoto usa il link generale delle Impostazioni"></div>
     <div class="field"><span>🏐 Quale squadra vuoi seguire?</span><input type="text" id="fTeam" value="${esc(r.t || "")}" placeholder="Tocca una squadra qui sotto o scrivi parte del nome"></div>
     <button type="button" class="opt" id="fAll">Tutte le squadre del campionato</button>
     <div class="scroll" id="teamList"><p class="muted">Carico le squadre…</p></div>
@@ -553,7 +559,7 @@ async function editRef(r, idx) {
   $("#fAll").onclick = () => { $("#fTeam").value = ""; drawTeams(teams); toast("Seguirai tutte le squadre"); };
   $("#teamList").onclick = (e) => { const b = e.target.closest(".opt"); if (!b) return; $("#fTeam").value = b.textContent; drawTeams(teams); };
   $("#fSave").onclick = () => {
-    const nr = { ...r, n: $("#fName").value.trim(), sh: $("#fShort").value.trim(), t: $("#fTeam").value.trim(), color };
+    const nr = { ...r, n: $("#fName").value.trim(), sh: $("#fShort").value.trim(), t: $("#fTeam").value.trim(), color, live: normUrl($("#fLive").value) };
     if (idx < 0) { if (S.refs.some((x) => refKey(x) === refKey(nr))) { toast("Campionato già presente"); return; } S.refs.push(nr); }
     else S.refs[idx] = nr;
     save(); $("#sheet").close(); loadAll(); toast("Salvato");
@@ -671,6 +677,13 @@ function bind() {
     renderList(); renderCal();
   };
   $("#rankChips").onclick = (e) => { const c = e.target.closest(".chip"); if (!c) return; rankSel = c.dataset.k; renderRank(); };
+  $("#liveUrl").value = S.live || "";
+  $("#liveUrl").onchange = (e) => {
+    const v = e.target.value.trim(), u = normUrl(v);
+    if (v && !u) { toast("Link non valido"); return; }
+    S.live = u; e.target.value = u; save(); render(); toast(u ? "Link della diretta salvato" : "Link della diretta rimosso");
+  };
+  $("#liveTest").onclick = () => { const u = normUrl(S.live); if (u) window.open(u, "_blank", "noopener"); else toast("Inserisci prima il link"); };
   $("#appTitle").value = S.title || "";
   $("#appTitle").onchange = (e) => { S.title = e.target.value.trim() || "Volley Calendar"; save(); render(); };
   $("#prevM").onclick = () => { const [y, m] = calMonth.split("-").map(Number); const d = new Date(y, m - 2, 1); calMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; renderCal(); };

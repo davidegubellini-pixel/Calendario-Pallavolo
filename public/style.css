@@ -270,7 +270,7 @@ dialog::backdrop { background: rgba(10, 20, 40, .45); }
 [data-theme="manga"] .form span { border: 2px solid #111; border-radius: 3px; box-shadow: 2px 2px 0 #111; }
 .tabs button { font-size: 10.5px; }
 
-[data-theme="manga"] .hero > .lbl, [data-theme="manga"] .hero > .teams, [data-theme="manga"] .hero > .when { max-width: 78%; }
+[data-theme="manga"] .hero > .lbl, [data-theme="manga"] .hero > .teams, [data-theme="manga"] .hero > .when { max-width: calc(100% - 128px); }
 .photo-opt { position: relative; }
 .photo-opt .del { position: absolute; top: -6px; right: -6px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--card); background: var(--red); color: #fff; font-size: 12px; line-height: 1; cursor: pointer; padding: 0; }
 .photo-opt .ph { font-size: 28px; }
@@ -372,3 +372,16 @@ dialog::backdrop { background: rgba(10, 20, 40, .45); }
 [data-theme="manga"] .pp { border: 2px solid #111; border-radius: 3px; }
 [data-theme="tech"] .pbar .now { box-shadow: 0 0 10px var(--c); }
 [data-theme="tech"] .pp { font-family: "JetBrains Mono", monospace; }
+
+/* pulsante diretta */
+.btn.live { background: #E0245E; color: #fff; }
+.btn.live .rec { width: 9px; height: 9px; border-radius: 50%; background: #fff; display: inline-block; animation: rec 1.2s ease-in-out infinite; }
+@keyframes rec { 50% { opacity: .25; } }
+.hero .btn.live { background: #E0245E !important; color: #fff !important; }
+[data-theme="manga"] .btn.live { background: #E3262B; }
+[data-theme="tech"] .btn.live { background: linear-gradient(120deg, #F43F5E, #E0245E); box-shadow: 0 0 18px -2px rgba(244,63,94,.8); }
+
+/* manga: nomi squadre più compatti, l'immagine non viene coperta */
+[data-theme="manga"] .hero .teams { font-size: 21px; line-height: 1.12; overflow-wrap: anywhere; }
+[data-theme="manga"] .hero-art { width: 118px; right: 2px; top: 34px; bottom: auto; }
+[data-theme="manga"] .hero .when { font-size: 13px; }
