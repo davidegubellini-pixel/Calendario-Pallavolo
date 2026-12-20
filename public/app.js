@@ -1,5 +1,6 @@
 // Calendario Pallavolo – app (PWA). Tutte le scelte restano salvate su questo telefono.
 import { ART, ART_NAMES } from "/art.js";
+import { initPoi, poiBtn } from "/poi.js";
 
 const PALETTE = ["#E8505B", "#14A3A3", "#7B5CD6", "#F2A516", "#2E86DE", "#E15FA0", "#3BAA5C", "#8D6E63"];
 const BOLOGNA = { b: "https://bologna.federvolley.it", s: "2450", c: "70", p: "17192" };
@@ -168,6 +169,7 @@ function matchCard(m) {
       ${past ? "" : `<div class="btns">
         ${m.date === todayStr() ? liveBtn(m) : ""}
         <a class="btn sm" href="${esc(mapsUrl(m))}" target="_blank" rel="noopener">🧭 Portami in palestra</a>
+        ${poiBtn(m)}
         ${m.date ? `<a class="btn sm ghost" href="${esc(gcalUrl(m))}" target="_blank" rel="noopener">📅 Aggiungi al calendario</a>` : ""}
       </div>`}
     </div></article>`;
@@ -191,6 +193,7 @@ function renderList() {
       ${next.venue ? `<div class="when">📍 ${esc(next.venue)}</div>` : ""}
       <span class="count">${countdown(next)}</span>
       <div class="btns">${next.date === today ? liveBtn(next) : ""}<a class="btn sm" style="background:var(--sun);color:var(--navy)" href="${esc(mapsUrl(next))}" target="_blank" rel="noopener">🧭 Portami in palestra</a>
+      ${poiBtn(next)}
       <a class="btn sm ghost" href="${esc(gcalUrl(next))}" target="_blank" rel="noopener">📅 Calendario</a></div></div>` : "";
   $("#chips").innerHTML = S.refs.length > 1 ? S.refs.map((r) =>
     `<button class="chip ${hidden.has(refKey(r)) ? "" : "on"}" data-k="${esc(refKey(r))}" style="--c:${r.color}">${esc(r.sh || r.n)}</button>`).join("") : "";
@@ -329,6 +332,7 @@ function render() {
 
 // ---------- classifiche e statistiche ----------
 let rankSel = null; // refKey oppure "tot"
+const rankTeam = {}; // refKey -> squadra scelta toccando la classifica
 const fmt = (n, d = 0) => (Number.isFinite(n) ? n.toLocaleString("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d }) : "–");
 function teamStats(list) {
   // list: [{m, t}] partite giocate della squadra seguita
@@ -336,7 +340,7 @@ function teamStats(list) {
   const played = list.filter(({ m }) => m.result).sort((x, y) => `${x.m.date}${x.m.time}`.localeCompare(`${y.m.date}${y.m.time}`));
   for (const { m, t } of played) {
     const [a, b] = m.result.split("-").map(Number);
-    const home = isMe(m.home, t);
+    const home = m.isHome ?? isMe(m.home, t);
     const my = home ? a : b, th = home ? b : a;
     const won = my > th;
     st.g++; won ? st.v++ : st.p++;
@@ -421,7 +425,7 @@ function projection(d) {
 function projectionHtml(d, r) {
   const P = projection(d);
   if (!P) return `<div class="card"><h3 class="st-title">Proiezione fine campionato</h3><p class="muted">La proiezione comparirà dopo le prime partite giocate.</p></div>`;
-  const me = r.t ? P.list.find((t) => isMe(t.team, r.t)) : null;
+  const me = r.t ? (P.list.find((t) => nTeam(t.team) === nTeam(r.t)) || P.list.find((t) => isMe(t.team, r.t))) : null;
   let html = `<div class="card proj" style="--c:${r.color}"><h3 class="st-title">Proiezione fine campionato</h3>`;
   if (me) {
     const pct = me.max ? Math.round((me.pt / me.max) * 100) : 100, pctP = me.max ? Math.round((me.proj / me.max) * 100) : 100;
@@ -467,21 +471,74 @@ function renderRank() {
   }
   const r = refs.find((x) => refKey(x) === rankSel), d = DATA[refKey(r)];
   const rows = d.standings || [];
+  const myRow = r.t ? ((rows.find((t) => nTeam(t.team) === nTeam(r.t)) || rows.find((t) => isMe(t.team, r.t)) || {}).team || "") : "";
+  let view = rankTeam[rankSel];
+  if (!view || !rows.some((t) => t.team === view)) view = myRow;
+  const other = view && view !== myRow;
   const played = rows.some((t) => t.pg > 0);
   const table = rows.length ? `<div class="card rank" style="--c:${r.color}">
       <h3 class="st-title">Classifica · ${esc(r.n || d.name)}</h3>
       <div class="tbl"><table>
         <thead><tr><th>#</th><th class="tm">Squadra</th><th>PT</th><th>G</th><th>V</th><th>P</th><th>SF</th><th>SS</th><th>QS</th><th>PF</th><th>PS</th><th>QP</th></tr></thead>
-        <tbody>${rows.map((t) => `<tr class="${isMe(t.team, r.t) ? "me" : ""}"><td>${t.pos}</td><td class="tm">${esc(t.team)}</td><td><b>${t.pt}</b></td><td>${t.pg}</td><td>${t.pv}</td><td>${t.pp}</td><td>${t.sf}</td><td>${t.ss}</td><td>${fmt(t.qs, 2)}</td><td>${t.pf}</td><td>${t.ps}</td><td>${fmt(t.qp, 2)}</td></tr>`).join("")}</tbody>
+        <tbody>${rows.map((t) => `<tr class="tap ${t.team === myRow ? "me" : ""} ${t.team === view && view !== myRow ? "sel" : ""}" data-team="${esc(t.team)}"><td>${t.pos}</td><td class="tm">${esc(t.team)}</td><td><b>${t.pt}</b></td><td>${t.pg}</td><td>${t.pv}</td><td>${t.pp}</td><td>${t.sf}</td><td>${t.ss}</td><td>${fmt(t.qs, 2)}</td><td>${t.pf}</td><td>${t.ps}</td><td>${fmt(t.qp, 2)}</td></tr>`).join("")}</tbody>
       </table></div>
+      ${other ? `<div class="viewing"><span>Stai guardando <b>${esc(view)}</b></span>${myRow ? `<button type="button" class="btn sm" data-back>↩ Torna a ${esc(r.t)}</button>` : ""}</div>` : `<p class="tap-hint">👆 Tocca una squadra per vedere le sue statistiche e le sue partite</p>`}
       <p class="muted small">${played ? "" : "Nessuna partita giocata ancora. "}PT punti · G giocate · V vinte · P perse · SF/SS set fatti/subiti · QS quoziente set · PF/PS punti fatti/subiti · QP quoziente punti${d.standingsSource === "calcolata" ? " · classifica calcolata dai risultati" : " · fonte FIPAV"}</p>
     </div>` : `<div class="card"><p class="muted">Classifica non disponibile per questo campionato.</p></div>`;
-  const list = r.t ? d.matches.filter((m) => teamOk(m, r.t)).map((m) => ({ m, t: r.t })) : [];
-  $("#rankBody").innerHTML = table + projectionHtml(d, r) + (r.t ? statsHtml(teamStats(list), `Statistiche · ${r.t}`) : `<p class="muted small center">Scegli una squadra da seguire per vedere le sue statistiche.</p>`);
+  $("#rankBody").onclick = (e) => {
+    if (e.target.closest("[data-back]")) { delete rankTeam[rankSel]; renderRank(); return; }
+    const tr = e.target.closest("tr[data-team]"); if (!tr) return;
+    const t = tr.dataset.team;
+    if (t === view || t === myRow) delete rankTeam[rankSel]; else rankTeam[rankSel] = t;
+    renderRank();
+    if (t !== view && t !== myRow) document.querySelector("#rankBody .games")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  if (!view) {
+    $("#rankBody").innerHTML = table + projectionHtml(d, r) + `<p class="muted small center">Scegli una squadra da seguire, o tocca una squadra in classifica, per vedere statistiche e partite.</p>`;
+    return;
+  }
+  const ms = teamMatches(d, view);
+  const list = ms.map((m) => ({ m, t: view }));
+  const vr = other ? { ...r, t: view, color: "#F2A516" } : r;
+  $("#rankBody").innerHTML = table + gamesBoxHtml(ms, view, vr.color) + statsHtml(teamStats(list), `Statistiche · ${other ? view : r.t}`) + projectionHtml(d, vr);
+}
+
+// ---------- partite di una squadra (dalla classifica) ----------
+const nTeam = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
+function teamMatches(d, team) {
+  const k = nTeam(team);
+  let ms = d.matches.filter((m) => nTeam(m.home) === k || nTeam(m.away) === k);
+  const exact = ms.length > 0;
+  if (!exact) ms = d.matches.filter((m) => nTeam(m.home).includes(k) || nTeam(m.away).includes(k) || (k.includes(nTeam(m.home)) && nTeam(m.home).length > 5) || (k.includes(nTeam(m.away)) && nTeam(m.away).length > 5));
+  return ms.map((m) => {
+    const home = exact ? nTeam(m.home) === k : (nTeam(m.home).includes(k) || k.includes(nTeam(m.home)));
+    let win = null;
+    if (m.result) { const [a, b] = m.result.split("-").map(Number); win = home ? a > b : b > a; }
+    return { ...m, isHome: home, opp: home ? m.away : m.home, win };
+  });
+}
+function gamesBoxHtml(ms, team, color) {
+  const played = ms.filter((m) => m.result).sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`));
+  const next = ms.filter((m) => !m.result && m.date).sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)).slice(0, 3);
+  const fd = (dt) => dt ? new Date(dt + "T12:00:00").toLocaleDateString("it-IT", { day: "numeric", month: "short" }) : "–";
+  const row = (m) => `<div class="tg ${m.result ? (m.win ? "w" : "l") : "nx"}" data-gara="${esc(m.gara || "")}">
+      <div class="tg-d"><b>${esc(fd(m.date))}</b><span>${m.isHome ? "Casa" : "Trasf."}</span></div>
+      <div class="tg-t"><div class="tg-n"><span class="${m.isHome ? "me" : ""}">${esc(m.home)}</span> – <span class="${m.isHome ? "" : "me"}">${esc(m.away)}</span></div>
+        <div class="tg-s">${m.result ? esc(m.sets.join(" · ")) : esc((m.time ? "ore " + m.time : "orario da definire") + (m.venue ? " · " + m.venue : ""))}</div></div>
+      ${m.result ? `<div class="tg-r">${esc(m.result.replace("-", "–"))}</div>` : ""}
+    </div>`;
+  const form = played.slice(0, 5).reverse().map((m) => `<i class="fm ${m.win ? "w" : "l"}">${m.win ? "V" : "P"}</i>`).join("");
+  return `<div class="card games" style="--c:${color}">
+      <h3 class="st-title">Partite giocate · ${esc(team)}</h3>
+      ${form ? `<div class="tm-form"><span class="muted small">Ultime ${Math.min(5, played.length)}</span> ${form}</div>` : ""}
+      ${played.length ? played.map(row).join("") : `<p class="muted">Nessuna partita giocata ancora.</p>`}
+      ${next.length ? `<h4 class="tm-h">Prossime</h4>${next.map(row).join("")}` : ""}
+    </div>`;
 }
 
 // ---------- aggiunta / modifica campionato ----------
 function openSheet(title, html) {
+  $("#sheetBody").onclick = null;
   $("#sheetTitle").textContent = title;
   $("#sheetBody").innerHTML = html;
   $("#sheet").showModal();
@@ -724,5 +781,6 @@ function focusFromUrl() {
 
 applyTheme();
 bind();
+initPoi({ S: () => S, save, toast, esc, openSheet });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 loadAll().then(() => { focusFromUrl(); syncPush(); });

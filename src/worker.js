@@ -1,3 +1,4 @@
+import { findPoi } from "./poi.js";
 import { pageUrl, refFromUrl, parseCampionato, parseCampionatiList, htmlToLines, DEFAULT_BASE } from "./fipav.js";
 import { getVapid, sendPush, b64u, unb64u } from "./push.js";
 import { buildIcs } from "./ics.js";
@@ -196,6 +197,10 @@ export default {
         const lines = htmlToLines(html);
         const i = lines.findIndex((l) => /Gara\s*n/i.test(l));
         return json({ url: pageUrl(ref), htmlLength: html.length, firstMatchAt: i, sample: lines.slice(Math.max(0, i - 5), i + 80) });
+      }
+      if (path === "/api/poi") {
+        const out = await findPoi(env, url.searchParams);
+        return json(out, out.error ? 404 : 200, out.error ? {} : { "cache-control": "public, max-age=3600" });
       }
       if (path === "/api/vapid") return json({ key: (await getVapid(env)).pub });
       if (path === "/api/subscribe" && request.method === "POST") {
