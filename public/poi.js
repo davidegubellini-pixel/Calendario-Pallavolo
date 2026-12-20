@@ -63,6 +63,19 @@ function itemHtml(it) {
     </div></div>`;
 }
 
+async function geoBrowser(list) {
+  for (const q of list.filter(Boolean)) {
+    const k = "pv-geo:" + q.toLowerCase();
+    try { const hit = JSON.parse(localStorage.getItem(k) || "null"); if (hit) return hit; } catch (e) {}
+    try {
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=it&q=${encodeURIComponent(q)}`, { headers: { accept: "application/json" } });
+      const a = await r.json();
+      if (a && a[0]) { const g = { lat: +(+a[0].lat).toFixed(5), lon: +(+a[0].lon).toFixed(5) }; try { localStorage.setItem(k, JSON.stringify(g)); } catch (e) {} return g; }
+    } catch (e) {}
+  }
+  return null;
+}
+
 async function openPoi(ds) {
   const r = radius(), sel = cats();
   X.openSheet(`Nei dintorni`, `<p class="muted small">Locali entro ${fmtD(r)} da <b>${esc(ds.v)}</b>. Raggio e tipi di locale si cambiano nelle Impostazioni.</p>
@@ -70,19 +83,23 @@ async function openPoi(ds) {
   const c = coordsFrom(ds.maps);
   const qs = new URLSearchParams({ r });
   if (c) { qs.set("lat", c.lat); qs.set("lon", c.lon); } else { qs.set("q", ds.q); if (ds.q2) qs.set("q2", ds.q2); }
-  const key = qs.toString();
+  const ask = async (qs) => {
+    const key = qs.toString();
+    if (cache.has(key)) return cache.get(key);
+    const res = await fetch("/api/poi?" + key);
+    const j = await res.json();
+    if (!j.error) cache.set(key, j);
+    return j;
+  };
   let j;
-  try {
-    j = cache.get(key);
-    if (!j) {
-      const res = await fetch("/api/poi?" + key);
-      j = await res.json();
-      if (!res.ok && !j.notFound) throw new Error(j.error || "Errore");
-      if (!j.error) cache.set(key, j);
-    }
-  } catch (e) {
-    j = { error: "Servizio dei locali momentaneamente non raggiungibile." };
+  try { j = await ask(qs); } catch (e) { j = { error: "x" }; }
+  if (j.error && !c) {
+    // riserva: cerco la palestra direttamente dal telefono
+    const g = await geoBrowser([ds.q2, ds.q]);
+    if (g) { try { j = await ask(new URLSearchParams({ r, lat: g.lat, lon: g.lon })); } catch (e) { j = { error: "x" }; } }
+    else if (j.error === "x" || !j.notFound) j = { error: "Servizio dei locali momentaneamente non raggiungibile." };
   }
+  if (j.error === "x") j = { error: "Servizio dei locali momentaneamente non raggiungibile." };
   const body = document.getElementById("poiBody");
   if (!body) return;
   if (j.error) {

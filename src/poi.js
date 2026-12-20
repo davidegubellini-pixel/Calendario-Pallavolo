@@ -11,15 +11,32 @@ async function sha(s) {
   return [...new Uint8Array(b)].slice(0, 12).map((x) => x.toString(16).padStart(2, "0")).join("");
 }
 
+async function getJson(url) {
+  const r = await fetch(url, { headers: { "user-agent": UA, "accept-language": "it", accept: "application/json" } });
+  if (!r.ok) return null;
+  try { return await r.json(); } catch (e) { return null; } // a volte rispondono con una pagina d'errore
+}
+
 async function geocode(env, q) {
   const key = `geo:${await sha(q.toLowerCase())}`;
   const hit = await env.KV.get(key, "json");
   if (hit) return hit;
-  const u = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=it&q=${encodeURIComponent(q)}`;
-  const r = await fetch(u, { headers: { "user-agent": UA, "accept-language": "it" } });
-  if (!r.ok) throw new Error("Servizio mappe non disponibile, riprova tra poco");
-  const j = await r.json();
-  const out = j && j[0] ? { lat: +j[0].lat, lon: +j[0].lon } : { none: true };
+  let out = null, failed = false;
+  // 1) Photon (OpenStreetMap, accetta le richieste dal server)
+  try {
+    const j = await getJson(`https://photon.komoot.io/api/?limit=1&lat=44.49&lon=11.34&q=${encodeURIComponent(q)}`);
+    const c = j?.features?.[0]?.geometry?.coordinates;
+    if (c) out = { lat: +c[1], lon: +c[0] }; else if (!j) failed = true;
+  } catch (e) { failed = true; }
+  // 2) Nominatim come riserva
+  if (!out) {
+    try {
+      const j = await getJson(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=it&q=${encodeURIComponent(q)}`);
+      if (j && j[0]) out = { lat: +j[0].lat, lon: +j[0].lon }; else if (!j) failed = true; else failed = false;
+    } catch (e) {}
+  }
+  if (!out && failed) return { none: true }; // servizio non raggiungibile: non salvare in cache
+  out = out || { none: true };
   await env.KV.put(key, JSON.stringify(out), { expirationTtl: out.none ? 86400 : 60 * 86400 });
   return out;
 }
@@ -73,7 +90,7 @@ export async function findPoi(env, p) {
   const r = Math.min(5000, Math.max(200, parseInt(p.get("r"), 10) || 1000));
   let lat = parseFloat(p.get("lat")), lon = parseFloat(p.get("lon"));
   if (!isFinite(lat) || !isFinite(lon)) {
-    const tries = [p.get("q"), p.get("q2")].map((x) => (x || "").trim()).filter(Boolean);
+    const tries = [p.get("q2"), p.get("q")].map((x) => (x || "").trim()).filter(Boolean);
     let g = { none: true };
     for (const q of tries) { g = await geocode(env, q); if (!g.none) break; }
     if (g.none) return { error: "Non trovo la palestra sulla mappa", notFound: true };
