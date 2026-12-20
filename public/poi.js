@@ -1,3 +1,4 @@
+import { fetchOverpass, parseElements } from "/poi-core.js";
 // "Nei dintorni": locali vicino alla palestra (dati OpenStreetMap tramite il Worker).
 export const POI_CATS = [
   ["pizzeria", "🍕", "Pizzerie"],
@@ -99,7 +100,18 @@ async function openPoi(ds) {
     if (g) { try { j = await ask(new URLSearchParams({ r, lat: g.lat, lon: g.lon })); } catch (e) { j = { error: "x" }; } }
     else if (j.error === "x" || !j.notFound) j = { error: "Servizio dei locali momentaneamente non raggiungibile." };
   }
-  if (j.error === "x") j = { error: "Servizio dei locali momentaneamente non raggiungibile." };
+  if (j.error && j.error !== "Non trovo la palestra sulla mappa") {
+    // riserva: chiedo i locali direttamente dal telefono
+    const g = c || await geoBrowser([ds.q2, ds.q]);
+    if (g) {
+      try {
+        const items = parseElements(await fetchOverpass(g.lat, g.lon, r), g.lat, g.lon);
+        j = { lat: g.lat, lon: g.lon, r, items };
+        cache.set(qs.toString(), j);
+      } catch (e) { j = { error: "x" }; }
+    }
+  }
+  if (j.error === "x" || (j.error && /token|JSON|Overpass/i.test(j.error))) j = { error: "Servizio dei locali momentaneamente non raggiungibile. Riprova tra qualche minuto." };
   const body = document.getElementById("poiBody");
   if (!body) return;
   if (j.error) {
