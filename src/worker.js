@@ -1,4 +1,5 @@
 import { findPoi } from "./poi.js";
+import { handleArchive } from "./archive.js";
 import { pageUrl, refFromUrl, parseCampionato, parseCampionatiList, htmlToLines, DEFAULT_BASE } from "./fipav.js";
 import { getVapid, sendPush, b64u, unb64u } from "./push.js";
 import { buildIcs } from "./ics.js";
@@ -197,6 +198,10 @@ export default {
         const lines = htmlToLines(html);
         const i = lines.findIndex((l) => /Gara\s*n/i.test(l));
         return json({ url: pageUrl(ref), htmlLength: html.length, firstMatchAt: i, sample: lines.slice(Math.max(0, i - 5), i + 80) });
+      }
+      if (path.startsWith("/api/archive")) {
+        const r = await handleArchive(request, env, path, json);
+        if (r) return r;
       }
       if (path === "/api/poi") {
         const out = await findPoi(env, url.searchParams);

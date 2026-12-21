@@ -57,6 +57,10 @@
       <div id="rankBody"></div>
     </section>
 
+    <section id="view-scout" class="view">
+      <div id="scoutBody"></div>
+    </section>
+
     <section id="view-set" class="view">
       <h2>Nome dell'app</h2>
       <div class="card"><input type="text" id="appTitle" maxlength="28" placeholder="Volley Calendar"></div>
@@ -138,6 +142,7 @@
     <button data-view="list" class="active"><span>🏐</span>Partite</button>
     <button data-view="cal"><span>📅</span>Calendario</button>
     <button data-view="rank"><span>🏆</span>Classifiche</button>
+    <button data-view="scout"><span>📋</span>Scout</button>
     <button data-view="set"><span>⚙️</span>Impostazioni</button>
   </nav>
 
@@ -148,6 +153,7 @@
     </form>
   </dialog>
   <div id="toast" role="status"></div>
+  <div id="scoutLive" hidden></div>
   <script src="/app.js" type="module"></script>
 </body>
 </html>
