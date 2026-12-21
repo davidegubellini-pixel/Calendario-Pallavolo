@@ -35,7 +35,7 @@ function coordsFrom(u) {
 export function poiBtn(m, cls = "ghost") {
   if (!m.venue && !m.address && !m.maps) return "";
   const q = [m.venue, m.address].filter(Boolean).join(", ");
-  return `<button type="button" class="btn sm ${cls}" data-poi data-q="${esc(q)}" data-q2="${esc(m.address || "")}" data-v="${esc(m.venue || m.address || "palestra")}" data-maps="${esc(m.maps || "")}">🍽️ Nei dintorni</button>`;
+  return `<button type="button" class="btn sm ${cls}" data-poi data-q="${esc(q)}" data-q2="${esc(m.poiQ2 ?? m.address ?? "")}" data-v="${esc(m.venue || m.address || "palestra")}" data-maps="${esc(m.maps || "")}">🍽️ Nei dintorni</button>`;
 }
 
 function gmapsSearch(k, lat, lon) {

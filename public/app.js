@@ -2,6 +2,7 @@
 import { ART, ART_NAMES } from "/art.js";
 import { initPoi, poiBtn } from "/poi.js";
 import { initScout, renderScout, renderAnalysis } from "/scout.js";
+import { initTours, tourRefs, tourMatches, toursPrefs, refreshTours } from "/tours.js";
 
 const PALETTE = ["#E8505B", "#14A3A3", "#7B5CD6", "#F2A516", "#2E86DE", "#E15FA0", "#3BAA5C", "#8D6E63"];
 const BOLOGNA = { b: "https://bologna.federvolley.it", s: "2450", c: "70", p: "17192" };
@@ -95,6 +96,7 @@ async function loadAll(fresh = false) {
   await Promise.all(S.refs.map(async (r) => {
     try { DATA[refKey(r)] = await fetchRef(r, fresh); } catch (e) { errs.push(`${r.sh || r.n}: ${e.message}`); }
   }));
+  try { await refreshTours(fresh); } catch (e) { /* tornei: riprovo dopo */ }
   $("#refresh").classList.remove("spin");
   render();
   if (errs.length) toast(`Non riesco ad aggiornare ${errs.length === 1 ? errs[0] : errs.length + " campionati"}`);
@@ -111,6 +113,7 @@ function allMatches(withOthers = false) {
       if (mine || withOthers) out.push({ ...m, ref: r, mine });
     }
   }
+  out.push(...tourMatches(withOthers));
   return out.sort((a, b) => `${a.date || "9"}${a.time || ""}`.localeCompare(`${b.date || "9"}${b.time || ""}`));
 }
 
@@ -132,8 +135,9 @@ function gcalUrl(m) {
     const p = (n) => String(n).padStart(2, "0");
     dates = `${d}T${p(h)}${p(mi)}00/${d}T${p(Math.floor(end / 60) % 24)}${p(end % 60)}00`;
   } else dates = `${d}/${d}`;
+  if (m.end) { const e = new Date(m.end + "T12:00:00"); e.setDate(e.getDate() + 1); dates = `${d}/${e.toISOString().slice(0, 10).replace(/-/g, "")}`; }
   const q = new URLSearchParams({
-    action: "TEMPLATE", text: `🏐 ${m.ref.sh || ""} ${m.home} – ${m.away}`.trim(), dates, ctz: "Europe/Rome",
+    action: "TEMPLATE", text: `${m.tour ? "🏆" : "🏐"} ${m.ref.sh || ""} ${m.away ? `${m.home} – ${m.away}` : m.home}`.trim(), dates, ctz: "Europe/Rome",
     location: [m.venue, m.address].filter(Boolean).join(", "),
     details: `${m.ref.n || ""}\nIndicazioni: ${mapsUrl(m)}`,
   });
@@ -155,7 +159,7 @@ function dateBadge(m) {
   return `<div class="date"><b>${d.getDate()}</b><span>${GG[d.getDay()]}</span></div>`;
 }
 function matchCard(m) {
-  const past = m.date && m.date < todayStr();
+  const past = m.date && (m.end || m.date) < todayStr();
   const home = isMe(m.home, m.ref.t);
   const res = m.result ? `<span class="res">${esc(m.result)}</span>${m.sets.length ? ` <span class="sets">(${esc(m.sets.join(", "))})</span>` : ""}` : "";
   const other = m.mine === false;
@@ -163,8 +167,9 @@ function matchCard(m) {
     ${m.date ? dateBadge(m) : ""}
     <div class="info">
       <div class="meta"><span>${esc(m.time ? "ore " + m.time : "orario da definire")} · ${esc(m.ref.sh || m.ref.n)}</span>
-        ${other ? `<span class="tag oth">ALTRE SQUADRE</span>` : `<span class="tag ${home ? "home" : ""}">${home ? "IN CASA" : "TRASFERTA"}</span>`}</div>
-      <div class="teams"><span class="${isMe(m.home, m.ref.t) ? "me" : ""}">${esc(m.home)}</span> – <span class="${isMe(m.away, m.ref.t) ? "me" : ""}">${esc(m.away)}</span></div>
+        ${other ? `<span class="tag oth">ALTRE SQUADRE</span>` : m.tour ? `<span class="tag tour">${m.maybe ? "POSSIBILE" : "TORNEO"}</span>` : `<span class="tag ${home ? "home" : ""}">${home ? "IN CASA" : "TRASFERTA"}</span>`}</div>
+      <div class="teams"><span class="${isMe(m.home, m.ref.t) ? "me" : ""}">${esc(m.home)}</span>${m.away ? ` – <span class="${isMe(m.away, m.ref.t) ? "me" : ""}">${esc(m.away)}</span>` : ""}</div>
+      ${m.tour && (m.phase || m.no || m.maybe) ? `<div class="phase">${esc([m.no ? "Gara " + m.no : "", m.phase].filter(Boolean).join(" · "))}${m.maybe ? ` <em>· dipende dai risultati del girone</em>` : ""}</div>` : ""}
       ${res ? `<div>${res}</div>` : ""}
       ${m.venue || m.address ? `<div class="venue">📍 ${esc([m.venue, m.address].filter(Boolean).join(" · "))}</div>` : ""}
       ${past ? "" : `<div class="btns">
@@ -189,17 +194,18 @@ function renderList() {
   const next = all.find((m) => m.mine && m.date && m.date >= today);
   $("#next").innerHTML = next ? `<div class="hero">${heroArt()}
       <div class="lbl">Prossima partita · ${esc(next.ref.sh || next.ref.n)}</div>
-      <div class="teams">${esc(next.home)} – ${esc(next.away)}</div>
+      <div class="teams">${esc(next.home)}${next.away ? ` – ${esc(next.away)}` : ""}</div>
       <div class="when">${esc(new Date(next.date + "T12:00:00").toLocaleDateString("it-IT", { weekday: "long", day: "numeric", month: "long" }))}${next.time ? " · ore " + esc(next.time) : ""}</div>
       ${next.venue ? `<div class="when">📍 ${esc(next.venue)}</div>` : ""}
       <span class="count">${countdown(next)}</span>
       <div class="btns">${next.date === today ? liveBtn(next) : ""}<a class="btn sm" style="background:var(--sun);color:var(--navy)" href="${esc(mapsUrl(next))}" target="_blank" rel="noopener">🧭 Portami in palestra</a>
       ${poiBtn(next)}
       <a class="btn sm ghost" href="${esc(gcalUrl(next))}" target="_blank" rel="noopener">📅 Calendario</a></div></div>` : "";
-  $("#chips").innerHTML = S.refs.length > 1 ? S.refs.map((r) =>
+  const chipRefs = [...S.refs, ...tourRefs()];
+  $("#chips").innerHTML = chipRefs.length > 1 ? chipRefs.map((r) =>
     `<button class="chip ${hidden.has(refKey(r)) ? "" : "on"}" data-k="${esc(refKey(r))}" style="--c:${r.color}">${esc(r.sh || r.n)}</button>`).join("") : "";
   const list = all.filter((m) => showPast || !m.date || m.date >= today);
-  if (!S.refs.length) {
+  if (!S.refs.length && !(S.tours || []).length) {
     $("#list").innerHTML = `<div class="empty-state">Nessun campionato selezionato.<br><br><button class="btn" onclick="document.querySelector('[data-view=set]').click()">Scegli i campionati</button></div>`;
     return;
   }
@@ -642,7 +648,9 @@ async function currentSub() {
   return reg.pushManager.getSubscription();
 }
 function prefs() {
-  return { refs: S.refs.map(({ id, s, c, p, b, t, n, sh }) => ({ id, s, c, p, b, t, n, sh })), reminders: S.reminders, hour: S.hour, changes: S.changes !== false };
+  let extra = [];
+  try { extra = toursPrefs(); } catch (e) { /* nessun torneo */ }
+  return { refs: S.refs.map(({ id, s, c, p, b, t, n, sh }) => ({ id, s, c, p, b, t, n, sh })), reminders: S.reminders, hour: S.hour, changes: S.changes !== false, extra };
 }
 async function syncPush() {
   if (!S.notif) return;
@@ -786,6 +794,7 @@ function focusFromUrl() {
 applyTheme();
 bind();
 initPoi({ S: () => S, save, toast, esc, openSheet });
+initTours({ S: () => S, save, toast, openSheet, render });
 initScout({ S: () => S, save, toast, esc, openSheet, allMatches: () => allMatches(false), todayStr, isMe });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 loadAll().then(() => { focusFromUrl(); syncPush(); });

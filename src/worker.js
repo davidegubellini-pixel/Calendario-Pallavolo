@@ -1,5 +1,6 @@
 import { findPoi } from "./poi.js";
 import { handleArchive } from "./archive.js";
+import { importTour } from "./tour.js";
 import { pageUrl, refFromUrl, parseCampionato, parseCampionatiList, htmlToLines, DEFAULT_BASE } from "./fipav.js";
 import { getVapid, sendPush, b64u, unb64u } from "./push.js";
 import { buildIcs } from "./ics.js";
@@ -160,6 +161,25 @@ async function runReminders(env) {
         } });
       }
     }
+    for (const x of p.extra || []) {
+      for (const m of x.m || []) {
+        if (!m.date || m.date < now.date) continue;
+        for (const d of rem) {
+          if (addDays(m.date, -d) !== now.date) continue;
+          const mh = m.time ? +m.time.slice(0, 2) : 12;
+          const when = d === 0 ? Math.min(hour, Math.max(6, mh - 3)) : hour;
+          if (now.hour < when) continue;
+          const sk = `sent:${s.key.slice(4)}:x:${String(m.id).slice(0, 60)}:${d}:${m.date}${m.time || ""}`;
+          if (await env.KV.get(sk)) continue;
+          const lead = d === 0 ? "Oggi" : d === 1 ? "Domani" : `Tra ${d} giorni`;
+          msgs.push({ sk, data: {
+            title: `🏆 ${lead}: ${String(x.n || "Torneo").slice(0, 40)}`,
+            body: `${m.t}\n${fmtDate(m.date)}${m.time ? " ore " + m.time : ""}${m.venue ? " · " + m.venue : ""}`,
+            url: "/", tag: `x-${String(m.id).slice(0, 40)}-${d}`,
+          } });
+        }
+      }
+    }
     for (const msg of msgs) {
       if (msg.sk && msg.sk.startsWith("sentchg:") && (await env.KV.get(msg.sk))) continue;
       const status = await sendPush({ ...env, VAPID_SUBJECT: subject }, s.sub, msg.data).catch(() => 0);
@@ -202,6 +222,10 @@ export default {
       if (path.startsWith("/api/archive")) {
         const r = await handleArchive(request, env, path, json);
         if (r) return r;
+      }
+      if (path === "/api/import") {
+        const out = await importTour(env, url.searchParams.get("url"));
+        return json(out, out.error && !out.matches?.length ? 422 : 200);
       }
       if (path === "/api/poi") {
         const out = await findPoi(env, url.searchParams);
