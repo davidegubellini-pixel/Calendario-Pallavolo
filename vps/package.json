@@ -9,7 +9,7 @@
   "scripts": {
     "start": "node server.mjs",
     "test": "cd .. && node --test --experimental-test-coverage --test-coverage-include=src/*.js --test-coverage-include=public/*-core.js --test-coverage-include=vps/*.mjs --test-coverage-exclude=vps/server.mjs --test-coverage-lines=95 --test-coverage-branches=80 --test-coverage-functions=90 \"vps/test/*.test.mjs\"",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test && node browser/copertura.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1"

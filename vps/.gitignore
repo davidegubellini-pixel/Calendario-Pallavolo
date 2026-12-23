@@ -1,3 +1,4 @@
 dati/
 node_modules/
 test-results/
+.copertura/

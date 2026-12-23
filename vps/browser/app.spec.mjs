@@ -1,16 +1,4 @@
-import { test, expect } from "@playwright/test";
-
-let errors;
-test.beforeEach(async ({ page, context }) => {
-  errors = [];
-  page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
-  await context.route((u) => u.hostname !== "localhost", (r) => r.fulfill({ status: 200, contentType: "text/css", body: "" }));
-  await page.goto("/");
-  await expect(page.locator("#next .teams")).toContainText("Pallavolo Ozzano");
-});
-test.afterEach(() => { expect(errors).toEqual([]); });
-const tab = (page, v) => page.locator(`.tabs [data-view=${v}]`).click();
+import { test, expect, tab, follow } from "./common.mjs";
 
 test("elenco: prossima partita e filtri", async ({ page }) => {
   await expect(page.locator("#next .count")).toHaveText(/Tra \d+ giorni/);
@@ -39,17 +27,16 @@ test("classifiche: squadra avversaria, ritorno e totale", async ({ page }) => {
   await expect(page.getByText("Proiezione fine campionato")).toBeVisible();
   await page.getByRole("button", { name: "Totale stagione" }).click(); await expect(page.locator(".kpis b").first()).toHaveText("8");
 });
-const follow = (page, id, n) => page.evaluate(([id, n]) => localStorage.setItem("pv-settings", JSON.stringify({ refs: [{ b: "https://bologna.federvolley.it", s: "2450", c: "70", p: "17192", id, t: "Ozzano", n, sh: "Cavicchi", color: "#14A3A3" }] })), [id, n]);
 test("fasi finali: la finale arriva da sola, podio e conto dei giorni", async ({ page }) => {
   await expect(page.locator("#next .count")).toHaveText("Tra 3 giorni");
-  await follow(page, "93903", "Trofeo Cavicchi"); await page.reload();
+  await follow(page, "93903", "Trofeo Cavicchi");
   await expect(page.locator("#next .teams")).toContainText("Castenaso Volley"); await expect(page.locator("#next .count")).toHaveText("Domani");
   await expect(page.locator("#list .match")).toHaveCount(1); await expect(page.locator("#list .match")).toContainText("Finale 1°–2° posto");
   await tab(page, "rank");
   await expect(page.locator(".rank tr.first .tm")).toHaveText("Pallavolo Ozzano"); await expect(page.locator(".rank [role=img]")).toHaveCount(3);
   await expect(page.locator(".final .tg")).toHaveCount(2); await expect(page.locator(".final .place")).toHaveCount(0);
   await expect(page.locator(".proj")).toHaveCount(0); await expect(page.locator(".kpis b").first()).toHaveText("3");
-  await follow(page, "93904", "Trofeo Cavicchi"); await page.reload(); await tab(page, "rank");
+  await follow(page, "93904", "Trofeo Cavicchi"); await tab(page, "rank");
   await expect(page.locator(".final .place")).toContainText("2° posto");
 });
 test("impostazioni: tema, campionato nuovo e calendario da abbonare", async ({ page }) => {
@@ -74,12 +61,12 @@ test("torneo da link ed evento a mano", async ({ page }) => {
   await expect(page.locator("#toursList .tour-item")).toHaveCount(2);
   await tab(page, "list"); await expect(page.locator("#list")).toContainText("SSV BOZEN"); await expect(page.locator("#list")).toContainText("Festa di fine anno");
 });
-test("senza rete le partite restano visibili", async ({ page, context }) => {
+test("senza rete le partite restano visibili", async ({ page, context, errors }) => {
   await page.evaluate(async () => { await navigator.serviceWorker.ready; });
   await expect.poll(() => page.evaluate(async () => { for (const k of await caches.keys()) if (await (await caches.open(k)).match("/app.js")) return true; return false; })).toBe(true);
   await context.setOffline(true); await page.reload();
   await expect(page.locator("#list .match")).toHaveCount(8);
-  errors = []; // le richieste fallite senza rete sono attese
+  errors.length = 0; // le richieste fallite senza rete sono attese
 });
 test("nessuna schermata esce dai bordi", async ({ page }) => {
   await expect(page.locator(".tabs button")).toHaveText([/Partite/, /Calendario/, /Classifiche/, /Impostazioni/]);

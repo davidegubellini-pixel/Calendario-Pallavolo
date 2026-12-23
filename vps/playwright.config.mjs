@@ -2,6 +2,7 @@ import { defineConfig } from "@playwright/test";
 // Usa il Chrome già installato. Il server di prova ha dati finti e non esce mai su internet.
 export default defineConfig({
   testDir: "browser",
+  globalSetup: "./browser/pulizia.mjs",
   timeout: 30000,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,

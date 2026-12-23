@@ -30,9 +30,10 @@ await put("95030", "Semifinali Trofeo Cavicchi", [g("8", -10, O, "Volley Zola", 
 await put("95029", FIN, [g("9", 1, "Castenaso Volley", O)]);
 await put("93904", "Trofeo Cavicchi Girone D", [g("1", -30, O, T[0], three)], [{ id: "95031", name: FIN }]);
 await put("95031", FIN, [g("9", -3, "Castenaso Volley", O, two)]);
+await put("93905", "Trofeo di oggi", [g("5", 0, O, T[1])]);
 
 const PAGE = readFileSync(new URL("../test/fixtures/fipav-finale.html", import.meta.url), "utf8");
-globalThis.fetch = async (u) => { if (String(u).startsWith("https://bologna.federvolley.it/")) return new Response(PAGE); throw new Error("rete chiusa nei test"); };
+globalThis.fetch = async (u) => { if (String(u).startsWith("https://bologna.federvolley.it/")) return new Response(PAGE); if (String(u).startsWith("https://fcm.googleapis.com/")) return new Response(null, { status: 201 }); throw new Error("rete chiusa nei test"); };
 const [y, m, d] = day(5).split("-");
 const TOUR = `<h1>Coppa di prova</h1><table><tr><td>${d}/${m}/${y}</td></tr><tr><th>Ora</th><th>Casa</th><th>Ospite</th></tr><tr><td>9:00</td><td>PALLAVOLO OZZANO</td><td>SSV BOZEN</td></tr><tr><td>10:00</td><td>JESOLO</td><td>MONTICHIARI</td></tr></table>`;
 http.createServer((q, r) => { r.setHeader("content-type", "text/html"); r.end(TOUR); }).listen(8098, "127.0.0.1");
