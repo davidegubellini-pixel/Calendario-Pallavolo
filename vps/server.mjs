@@ -14,7 +14,9 @@ mkdirSync(backups, { recursive: true, mode: 0o700 });
 const net = { blockedHosts: [new URL(origin).hostname] };
 globalThis.fetch = createSafeFetch(net); // tutto il traffico in uscita passa dal controllo
 const kv = createKv(db);
-const app = createApp({ kv, db, origin, net, version: process.env.VERSION || "" });
+const app = createApp({ kv, db, origin, net, version: process.env.VERSION || "",
+  // amichevoli e tornei che la società inserisce in Bordocampo (CLUB_FEED vuoto = funzione spenta)
+  clubFeed: process.env.CLUB_FEED ?? "https://app.bordocampo-ai.it/api/partite-pubbliche" });
 await app.ready(); // crea le chiavi delle notifiche al primo avvio
 
 function backup() {

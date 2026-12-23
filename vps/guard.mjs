@@ -22,6 +22,9 @@ export function cleanRefs(list, max = 20) {
     .map((r) => ({ id: digits(r.id), s: digits(r.s), c: digits(r.c), p: digits(r.p), ...(r.b ? { b: String(r.b) } : {}), t: txt(r.t, 80), n: txt(r.n, 80), sh: txt(r.sh, 20) }));
 }
 
+// Squadre della società scelte a mano: solo sì o no per ogni codice.
+const cleanClubChoice = (c) => (c && typeof c === "object" ? Object.fromEntries(Object.entries(c).filter(([k, v]) => /^[\w-]{1,60}$/.test(k) && typeof v === "boolean").slice(0, 60)) : {});
+
 // Una sola iscrizione malformata fermerebbe i promemoria di tutti: si salva solo quello che serve.
 export function cleanSubscription(body) {
   const { sub, prefs } = body || {};
@@ -37,6 +40,7 @@ export function cleanSubscription(body) {
       reminders: [3, 1, 0].filter((d) => Array.isArray(p.reminders) && p.reminders.includes(d)),
       hour: Number.isInteger(hour) && hour >= 0 && hour <= 23 ? hour : 9,
       changes: p.changes !== false,
+      club: cleanClubChoice(p.club),
       extra: (Array.isArray(p.extra) ? p.extra : []).slice(0, 10).map((x) => ({
         n: txt(x?.n, 80),
         m: (Array.isArray(x?.m) ? x.m : []).slice(0, 30).filter((m) => m && day(m.date))
@@ -51,7 +55,7 @@ export function cleanIcsToken(token) {
   try {
     const cfg = JSON.parse(Buffer.from(token, "base64url").toString("utf8"));
     const rem = (Array.isArray(cfg.rem) ? cfg.rem : []).slice(0, 5).filter((n) => Number.isInteger(n) && n >= 0 && n <= 30);
-    return Buffer.from(JSON.stringify({ name: txt(cfg.name, 60), r: cleanRefs(cfg.r), ...(rem.length ? { rem } : {}) })).toString("base64url");
+    return Buffer.from(JSON.stringify({ name: txt(cfg.name, 60), r: cleanRefs(cfg.r), club: cleanClubChoice(cfg.club), ...(rem.length ? { rem } : {}) })).toString("base64url");
   } catch { return null; }
 }
 
