@@ -1,7 +1,6 @@
 // Calendario Pallavolo – app (PWA). Tutte le scelte restano salvate su questo telefono.
 import { ART, ART_NAMES } from "/art.js";
 import { initPoi, poiBtn } from "/poi.js";
-import { initScout, renderScout, renderAnalysis } from "/scout.js";
 import { initTours, tourRefs, tourMatches, toursPrefs, refreshTours } from "/tours.js";
 
 const PALETTE = ["#E8505B", "#14A3A3", "#7B5CD6", "#F2A516", "#2E86DE", "#E15FA0", "#3BAA5C", "#8D6E63"];
@@ -508,9 +507,6 @@ function renderRank() {
   const list = ms.map((m) => ({ m, t: view }));
   const vr = other ? { ...r, t: view, color: "#F2A516" } : r;
   $("#rankBody").innerHTML = table + gamesBoxHtml(ms, view, vr.color) + statsHtml(teamStats(list), `Statistiche · ${other ? view : r.t}`) + projectionHtml(d, vr);
-  const ana = document.createElement("div"); ana.id = "scoutAnalysis";
-  $("#rankBody").appendChild(ana);
-  try { renderAnalysis(ana, r); } catch (e) { ana.innerHTML = ""; }
 }
 
 // ---------- partite di una squadra (dalla classifica) ----------
@@ -795,6 +791,5 @@ applyTheme();
 bind();
 initPoi({ S: () => S, save, toast, esc, openSheet });
 initTours({ S: () => S, save, toast, openSheet, render });
-initScout({ S: () => S, save, toast, esc, openSheet, allMatches: () => allMatches(false), todayStr, isMe });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
 loadAll().then(() => { focusFromUrl(); syncPush(); });
