@@ -1,0 +1,11 @@
+{
+  "name": "calendario-pallavolo-vps",
+  "private": true,
+  "type": "module",
+  "description": "Versione per server proprio, parallela a quella su Cloudflare",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test --experimental-test-coverage --test-coverage-include=*.mjs --test-coverage-exclude=test/** \"test/*.test.mjs\""
+  }
+}

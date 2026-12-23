@@ -1,0 +1,32 @@
+# Calendario Pallavolo sul nostro server, separato da Bordocampo e parallelo alla versione su Cloudflare.
+name: calendario
+
+services:
+  calendario:
+    build:
+      context: ..
+      dockerfile: vps/Dockerfile
+    restart: unless-stopped
+    init: true
+    environment:
+      ORIGIN: https://calendario.bordocampo-ai.it
+    volumes:
+      - /opt/calendario-dati:/dati
+    networks: [edge]
+    # isolamento: niente privilegi, disco in sola lettura tranne i dati, risorse limitate
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 384m
+    cpus: 1
+    pids_limit: 128
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+
+networks:
+  # rete creata da Bordocampo: ci stanno solo Caddy e questa app, non il database né il server video
+  edge:
+    name: bordocampo_edge
+    external: true
