@@ -14,7 +14,7 @@ export function cleanClub(j) {
   if (!Array.isArray(j?.teams) || !Array.isArray(j?.matches)) throw new Error("Elenco della società non valido");
   return {
     base: host(j.base) ? txt(j.base, 100) : BASE,
-    teams: list(j.teams, 60).filter((t) => id(t.id)).map((t) => ({ id: String(t.id), name: txt(t.name, 80), championships: list(t.championships, 20).map((c) => ({ id: txt(c.id, 12), team: txt(c.team, 80) })) })),
+    teams: list(j.teams, 60).filter((t) => id(t.id)).map((t) => ({ id: String(t.id), name: txt(t.name, 80), short: txt(t.short || t.name, 60), championships: list(t.championships, 20).map((c) => ({ id: txt(c.id, 12), team: txt(c.team, 80) })) })),
     matches: list(j.matches, 500).filter((m) => id(m.id) && id(m.team) && /^\d{4}-\d{2}-\d{2}$/.test(m.date) && !Number.isNaN(Date.parse(m.date))).map((m) => ({
       gara: String(m.id), team: String(m.team), date: m.date, time: /^\d{2}:\d{2}$/.test(m.time) ? m.time : "",
       home: txt(m.home, 80), away: txt(m.away, 80), venue: txt(m.venue, 120), address: txt(m.address, 160), competition: txt(m.competition, 80),
@@ -40,7 +40,9 @@ export function clubMatches(club, refs, choice) {
 // e stesso avversario (due nostre squadre possono giocare alla stessa ora).
 const words = (t) => String(t ?? "").toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)?.filter((w) => !/^(volley|pallavolo|asd|ssd|pol|polisportiva)$/.test(w)) || [];
 export function sameGame(m, date, time, text) {
-  if (m.date !== date || m.time !== (time || "") || !has(text, m.ref?.t || m.team.name)) return false;
+  if (m.date !== date || m.time !== (time || "")) return false;
   const ours = words(`${m.ref?.t || ""} ${m.team.name} ${m.team.championships.map((c) => c.team).join(" ")}`), them = words(`${m.home} ${m.away}`).filter((w) => !ours.includes(w)), other = words(text);
+  // una squadra senza campionato («Ozzano U14 - Torneo Torri») si riconosce da una parola del suo nome
+  if (m.ref?.t ? !has(text, m.ref.t) : !other.some((w) => ours.includes(w))) return false;
   return !them.length || them.some((w) => other.includes(w));
 }
