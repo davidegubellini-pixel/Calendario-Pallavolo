@@ -2,6 +2,7 @@
 import { ART, ART_NAMES } from "/art.js";
 import { initPoi, poiBtn } from "/poi.js";
 import { phaseInfo, placement, isConcluded } from "/phase-core.js";
+import { clubMatches, clubTeams, sameGame } from "/club-core.js";
 import { initTours, tourRefs, tourMatches, toursPrefs, refreshTours } from "/tours.js";
 
 const PALETTE = ["#E8505B", "#14A3A3", "#7B5CD6", "#F2A516", "#2E86DE", "#E15FA0", "#3BAA5C", "#8D6E63"];
@@ -28,6 +29,8 @@ const standalone = matchMedia("(display-mode: standalone)").matches || navigator
 
 let S = load();
 let DATA = {}; // id -> dati campionato
+let CLUB = null; // amichevoli e tornei inseriti dalla società
+try { CLUB = JSON.parse(localStorage.getItem("pv-club")); } catch (e) { /* prima apertura */ }
 let hidden = new Set();
 let calMonth = null, selDay = null;
 
@@ -96,6 +99,10 @@ async function loadAll(fresh = false) {
   await Promise.all(S.refs.map(async (r) => {
     try { DATA[refKey(r)] = await fetchRef(r, fresh); } catch (e) { errs.push(`${r.sh || r.n}: ${e.message}`); }
   }));
+  try {
+    const res = await fetch("/api/club"); if (!res.ok) throw new Error(res.status);
+    CLUB = await res.json(); localStorage.setItem("pv-club", JSON.stringify(CLUB));
+  } catch (e) { /* senza rete: resta l'ultima copia */ }
   try { await refreshTours(fresh); } catch (e) { /* tornei: riprovo dopo */ }
   $("#refresh").classList.remove("spin");
   render();
@@ -121,9 +128,14 @@ function allMatches(withOthers = false) {
       out.push(...ms.filter((m) => m.mine || withOthers));
     }
   }
-  out.push(...tourMatches(withOthers));
+  const tour = tourMatches(withOthers);
+  out.push(...tour, ...clubShown().filter((m) => ![...out, ...tour].some((t) => t.mine && !t.maybe && sameGame({ ...m, ref: S.refs.includes(m.ref) ? m.ref : null }, t.date, t.time, `${t.home} ${t.away}`))));
   return out.sort((a, b) => `${a.date || "9"}${a.time || ""}`.localeCompare(`${b.date || "9"}${b.time || ""}`));
 }
+
+// partite della società: seguono colore e filtro del campionato a cui sono agganciate, o ne hanno uno loro
+const clubRef = (x) => x.ref || { id: `bc-${x.team.id}`, n: x.team.name, sh: x.team.name, t: x.team.championships[0]?.team || x.team.name, color: PALETTE[4] };
+const clubShown = () => clubMatches(CLUB, S.refs, S.club).map((m) => ({ ...m, ref: clubRef(m), camp: "bc", phase: m.competition, club: true, mine: true }));
 
 // ---------- link utili ----------
 // link della diretta: quello del campionato, altrimenti quello generale
@@ -157,7 +169,7 @@ function b64u(str) {
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 function icsUrl() {
-  const cfg = { name: S.title || "Partite pallavolo", r: S.refs.map((r) => ({ id: r.id, s: r.s, c: r.c, p: r.p, b: r.b !== BOLOGNA.b ? r.b : undefined, t: r.t, n: r.n, sh: r.sh })) };
+  const cfg = { name: S.title || "Partite pallavolo", r: S.refs.map((r) => ({ id: r.id, s: r.s, c: r.c, p: r.p, b: r.b !== BOLOGNA.b ? r.b : undefined, t: r.t, n: r.n, sh: r.sh })), ...(S.club ? { club: S.club } : {}) };
   return `${location.origin}/cal/${b64u(JSON.stringify(cfg))}.ics`;
 }
 
@@ -175,7 +187,7 @@ function matchCard(m) {
     ${m.date ? dateBadge(m) : ""}
     <div class="info">
       <div class="meta"><span>${esc(m.time ? "ore " + m.time : "orario da definire")} · ${esc(m.ref.sh || m.ref.n)}</span>
-        ${other ? `<span class="tag oth">ALTRE SQUADRE</span>` : m.tour ? `<span class="tag tour">${m.maybe ? "POSSIBILE" : "TORNEO"}</span>` : m.phase ? `<span class="tag tour">FASE FINALE</span>` : `<span class="tag ${home ? "home" : ""}">${home ? "IN CASA" : "TRASFERTA"}</span>`}</div>
+        ${other ? `<span class="tag oth">ALTRE SQUADRE</span>` : m.tour ? `<span class="tag tour">${m.maybe ? "POSSIBILE" : "TORNEO"}</span>` : m.club ? `<span class="tag tour">${m.competition ? "TORNEO" : "AMICHEVOLE"}</span>` : m.phase ? `<span class="tag tour">FASE FINALE</span>` : `<span class="tag ${home ? "home" : ""}">${home ? "IN CASA" : "TRASFERTA"}</span>`}</div>
       <div class="teams"><span class="${isMe(m.home, m.ref.t) ? "me" : ""}">${esc(m.home)}</span>${m.away ? ` – <span class="${isMe(m.away, m.ref.t) ? "me" : ""}">${esc(m.away)}</span>` : ""}</div>
       ${m.phase || m.no || m.maybe ? `<div class="phase">${esc([m.no ? "Gara " + m.no : "", m.phase].filter(Boolean).join(" · "))}${m.maybe ? ` <em>· dipende dai risultati del girone</em>` : ""}</div>` : ""}
       ${res ? `<div>${res}</div>` : ""}
@@ -207,11 +219,11 @@ function renderList() {
       <div class="btns">${next.date === today ? liveBtn(next) : ""}<a class="btn sm" style="background:var(--sun);color:var(--navy)" href="${esc(mapsUrl(next))}" target="_blank" rel="noopener">🧭 Portami in palestra</a>
       ${poiBtn(next)}
       <a class="btn sm ghost" href="${esc(gcalUrl(next))}" target="_blank" rel="noopener">📅 Calendario</a></div></div>` : "";
-  const chipRefs = [...S.refs, ...tourRefs()];
+  const chipRefs = [...S.refs, ...tourRefs(), ...new Map(clubShown().filter((m) => !S.refs.includes(m.ref)).map((m) => [m.ref.id, m.ref])).values()];
   $("#chips").innerHTML = chipRefs.length > 1 ? chipRefs.map((r) =>
     `<button class="chip ${hidden.has(refKey(r)) ? "" : "on"}" data-k="${esc(refKey(r))}" style="--c:${r.color}">${esc(r.sh || r.n)}</button>`).join("") : "";
   const list = all.filter((m) => showPast || !m.date || m.date >= today);
-  if (!S.refs.length && !(S.tours || []).length) {
+  if (!S.refs.length && !(S.tours || []).length && !clubShown().length) {
     $("#list").innerHTML = `<div class="empty-state">Nessun campionato selezionato.<br><br><button class="btn" onclick="document.querySelector('[data-view=set]').click()">Scegli i campionati</button></div>`;
     return;
   }
@@ -309,6 +321,9 @@ function loadPhoto(file) {
 }
 function renderSettings() {
   renderArtPicker();
+  const teams = clubTeams(CLUB, S.refs, S.club);
+  $("#clubBox").hidden = !teams.length;
+  $("#clubTeams").innerHTML = teams.map(({ team, on }) => `<label class="toggle"><input type="checkbox" value="${esc(team.id)}" ${on ? "checked" : ""}> ${esc(team.name)}</label>`).join("");
   $("#refs").innerHTML = S.refs.map((r, i) => `<div class="ref" style="--c:${r.color}">
       <div class="t"><b>${esc(r.n || "Campionato " + r.id)}</b><span>Squadra: ${esc(r.t || "tutte")} · ${DATA[refKey(r)] ? DATA[refKey(r)].matches.filter((m) => teamOk(m, r.t)).length + " partite" : "…"}</span></div>
       <button class="btn sm ghost" type="button" data-edit="${i}">Modifica</button></div>`).join("") ||
@@ -671,7 +686,7 @@ async function currentSub() {
 function prefs() {
   let extra = [];
   try { extra = toursPrefs(); } catch (e) { /* nessun torneo */ }
-  return { refs: S.refs.map(({ id, s, c, p, b, t, n, sh }) => ({ id, s, c, p, b, t, n, sh })), reminders: S.reminders, hour: S.hour, changes: S.changes !== false, extra };
+  return { refs: S.refs.map(({ id, s, c, p, b, t, n, sh }) => ({ id, s, c, p, b, t, n, sh })), reminders: S.reminders, hour: S.hour, changes: S.changes !== false, extra, ...(S.club ? { club: S.club } : {}) };
 }
 async function syncPush() {
   if (!S.notif) return;
@@ -767,6 +782,7 @@ function bind() {
     renderList(); renderCal();
   };
   $("#rankChips").onclick = (e) => { const c = e.target.closest(".chip"); if (!c) return; rankSel = c.dataset.k; renderRank(); };
+  $("#clubTeams").onchange = (e) => { S.club = { ...S.club, [e.target.value]: e.target.checked }; save(); render(); };
   $("#liveUrl").value = S.live || "";
   $("#liveUrl").onchange = (e) => {
     const v = e.target.value.trim(), u = normUrl(v);

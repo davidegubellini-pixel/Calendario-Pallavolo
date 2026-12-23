@@ -4,6 +4,7 @@ import { pageUrl, refFromUrl, parseCampionato, parseCampionatiList, htmlToLines,
 import { getVapid, sendPush, b64u, unb64u } from "./push.js";
 import { buildIcs } from "./ics.js";
 import { phaseInfo, teamKey } from "../public/phase-core.js";
+import { EMPTY_CLUB, cleanClub, clubMatches, sameGame } from "../public/club-core.js";
 
 const TZ = "Europe/Rome";
 const json = (data, status = 200, extra = {}) =>
@@ -39,6 +40,11 @@ async function getCamp(env, ref, maxAgeMin = 60) {
   }
   if (!data.matches.length && old) return { data: old.data, changes: [], stale: true };
   data.updated = new Date().toISOString();
+  return { data, changes: await saveData(env, key, old, data) };
+}
+
+// Salva i dati nuovi e prende nota delle partite spostate, per gli avvisi.
+async function saveData(env, key, old, data) {
   const changes = [];
   if (old) {
     const prev = new Map(old.data.matches.map((m) => [m.gara, m]));
@@ -53,7 +59,26 @@ async function getCamp(env, ref, maxAgeMin = 60) {
     for (const c of changes) log.push({ at: Date.now(), ...c });
     await env.KV.put(`chg:${key}`, JSON.stringify(log.slice(-60)));
   }
-  return { data, changes };
+  return changes;
+}
+
+// Amichevoli e tornei della società (CLUB_FEED = indirizzo dell'elenco; senza, la funzione resta spenta).
+// Se la società non risponde vale l'ultima copia, e si riprova dopo un minuto.
+async function getClub(env) {
+  if (!env.CLUB_FEED) return EMPTY_CLUB;
+  const old = await env.KV.get("club", "json");
+  if (old && Date.now() - old.at < 10 * 60000) return old.data;
+  try {
+    const r = await fetch(env.CLUB_FEED, { headers: { accept: "application/json" } });
+    if (!r.ok) throw new Error(`risposta ${r.status}`);
+    const data = cleanClub(await r.json());
+    await saveData(env, "club", old, data);
+    return data;
+  } catch (e) {
+    const data = old?.data || EMPTY_CLUB;
+    await env.KV.put("club", JSON.stringify({ at: Date.now() - 9 * 60000, data }));
+    return data;
+  }
 }
 
 // Fasi finali di un girone (campionati a parte sul portale): solo le gare in cui c'è una squadra del girone.
@@ -111,6 +136,8 @@ async function handleIcs(env, token) {
       }
     } catch (e) { /* salta il campionato non raggiungibile */ }
   }
+  const twice = (m) => items.some((i) => i.camp.id !== "bc" && sameGame(m, i.m.date, i.m.time, `${i.m.home} ${i.m.away}`));
+  for (const m of clubMatches(await getClub(env), cfg.r || [], cfg.club)) if (!twice(m)) items.push({ m, camp: { id: "bc", name: `${m.team.name} · ${m.kind}`, short: `${m.ref?.sh || m.team.name} · ${m.kind}` } });
   items.sort((a, b) => `${a.m.date}${a.m.time}`.localeCompare(`${b.m.date}${b.m.time}`));
   return new Response(buildIcs(items, cfg.name || "Partite pallavolo", cfg.rem || []), {
     headers: { "content-type": "text/calendar; charset=utf-8", "cache-control": "public, max-age=1800" },
@@ -145,6 +172,7 @@ async function runReminders(env) {
       loaded.set(k, got);
     } catch (e) { /* riprova al prossimo giro */ }
   }
+  const club = await getClub(env), clubChanges = await recent("club");
   let sent = 0;
   for (const s of subs) {
     const p = s.prefs;
@@ -163,6 +191,11 @@ async function runReminders(env) {
         seen.add(f.id);
         follow.push({ r, ref: { ...ref, id: f.id }, short: `${short} · ${f.label}`, matches: f.matches, changes: f.changes });
       }
+    }
+    for (const m of clubMatches(club, p.refs || [], p.club)) {
+      if ((p.extra || []).some((x) => (x.m || []).some((e) => sameGame(m, e.date, e.time, e.t)))) continue; // già nel torneo importato a mano
+      if (follow.some((f) => f.ref.id !== "bc" && f.matches.some((x) => sameGame(m, x.date, x.time, `${x.home} ${x.away}`)))) continue; // già sul portale FIPAV
+      follow.push({ r: {}, ref: { id: "bc" }, short: `${m.ref?.sh || m.team.name} · ${m.kind}`, matches: [m], changes: clubChanges.filter((c) => c.after.gara === m.gara) });
     }
     for (const { r, ref, short, matches, changes } of follow) {
       for (const m of matches) {
@@ -259,6 +292,7 @@ export default {
         const out = await findPoi(env, url.searchParams);
         return json(out, out.error ? 404 : 200, out.error ? {} : { "cache-control": "public, max-age=3600" });
       }
+      if (path === "/api/club") return json(await getClub(env));
       if (path === "/api/vapid") return json({ key: (await getVapid(env)).pub });
       if (path === "/api/subscribe" && request.method === "POST") {
         const { sub, prefs } = await request.json();
