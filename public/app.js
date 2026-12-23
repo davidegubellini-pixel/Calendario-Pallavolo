@@ -1,6 +1,7 @@
 // Calendario Pallavolo – app (PWA). Tutte le scelte restano salvate su questo telefono.
 import { ART, ART_NAMES } from "/art.js";
 import { initPoi, poiBtn } from "/poi.js";
+import { phaseInfo, placement, isConcluded } from "/phase-core.js";
 import { initTours, tourRefs, tourMatches, toursPrefs, refreshTours } from "/tours.js";
 
 const PALETTE = ["#E8505B", "#14A3A3", "#7B5CD6", "#F2A516", "#2E86DE", "#E15FA0", "#3BAA5C", "#8D6E63"];
@@ -102,14 +103,22 @@ async function loadAll(fresh = false) {
   else if (fresh) toast("Calendario aggiornato");
 }
 // withOthers: aggiunge anche le partite delle altre squadre del campionato
+// gare delle fasi finali del girone: camp = id della fase sul portale, che le distingue da quelle del girone
+const phaseMatches = (d) => (d.phases || []).flatMap((p) => p.matches.map((m) => ({ ...m, camp: p.id, phase: p.label })));
 function allMatches(withOthers = false) {
-  const out = [];
+  const out = [], seen = new Set(S.refs.map((r) => String(r.id)));
   for (const r of S.refs) {
     const d = DATA[refKey(r)];
     if (!d) continue;
     for (const m of d.matches) {
       const mine = teamOk(m, r.t);
       if (mine || withOthers) out.push({ ...m, ref: r, mine });
+    }
+    for (const p of d.phases || []) {
+      if (seen.has(p.id)) continue; // già seguita a parte, o già arrivata da un altro girone
+      const ms = phaseMatches({ phases: [p] }).map((m) => ({ ...m, ref: r, mine: teamOk(m, r.t) }));
+      if (ms.some((m) => m.mine)) seen.add(p.id); else continue;
+      out.push(...ms.filter((m) => m.mine || withOthers));
     }
   }
   out.push(...tourMatches(withOthers));
@@ -136,7 +145,7 @@ function gcalUrl(m) {
   } else dates = `${d}/${d}`;
   if (m.end) { const e = new Date(m.end + "T12:00:00"); e.setDate(e.getDate() + 1); dates = `${d}/${e.toISOString().slice(0, 10).replace(/-/g, "")}`; }
   const q = new URLSearchParams({
-    action: "TEMPLATE", text: `${m.tour ? "🏆" : "🏐"} ${m.ref.sh || ""} ${m.away ? `${m.home} – ${m.away}` : m.home}`.trim(), dates, ctz: "Europe/Rome",
+    action: "TEMPLATE", text: `${m.tour || m.phase ? "🏆" : "🏐"} ${m.ref.sh || ""} ${!m.tour && m.phase ? m.phase + " · " : ""}${m.away ? `${m.home} – ${m.away}` : m.home}`.trim(), dates, ctz: "Europe/Rome",
     location: [m.venue, m.address].filter(Boolean).join(", "),
     details: `${m.ref.n || ""}\nIndicazioni: ${mapsUrl(m)}`,
   });
@@ -162,13 +171,13 @@ function matchCard(m) {
   const home = isMe(m.home, m.ref.t);
   const res = m.result ? `<span class="res">${esc(m.result)}</span>${m.sets.length ? ` <span class="sets">(${esc(m.sets.join(", "))})</span>` : ""}` : "";
   const other = m.mine === false;
-  return `<article class="match ${past ? "past" : ""} ${other ? "other" : ""}" id="g-${esc(m.ref.id)}-${esc(m.gara)}" style="--c:${m.ref.color}">
+  return `<article class="match ${past ? "past" : ""} ${other ? "other" : ""}" id="g-${esc(m.camp || m.ref.id)}-${esc(m.gara)}" style="--c:${m.ref.color}">
     ${m.date ? dateBadge(m) : ""}
     <div class="info">
       <div class="meta"><span>${esc(m.time ? "ore " + m.time : "orario da definire")} · ${esc(m.ref.sh || m.ref.n)}</span>
-        ${other ? `<span class="tag oth">ALTRE SQUADRE</span>` : m.tour ? `<span class="tag tour">${m.maybe ? "POSSIBILE" : "TORNEO"}</span>` : `<span class="tag ${home ? "home" : ""}">${home ? "IN CASA" : "TRASFERTA"}</span>`}</div>
+        ${other ? `<span class="tag oth">ALTRE SQUADRE</span>` : m.tour ? `<span class="tag tour">${m.maybe ? "POSSIBILE" : "TORNEO"}</span>` : m.phase ? `<span class="tag tour">FASE FINALE</span>` : `<span class="tag ${home ? "home" : ""}">${home ? "IN CASA" : "TRASFERTA"}</span>`}</div>
       <div class="teams"><span class="${isMe(m.home, m.ref.t) ? "me" : ""}">${esc(m.home)}</span>${m.away ? ` – <span class="${isMe(m.away, m.ref.t) ? "me" : ""}">${esc(m.away)}</span>` : ""}</div>
-      ${m.tour && (m.phase || m.no || m.maybe) ? `<div class="phase">${esc([m.no ? "Gara " + m.no : "", m.phase].filter(Boolean).join(" · "))}${m.maybe ? ` <em>· dipende dai risultati del girone</em>` : ""}</div>` : ""}
+      ${m.phase || m.no || m.maybe ? `<div class="phase">${esc([m.no ? "Gara " + m.no : "", m.phase].filter(Boolean).join(" · "))}${m.maybe ? ` <em>· dipende dai risultati del girone</em>` : ""}</div>` : ""}
       ${res ? `<div>${res}</div>` : ""}
       ${m.venue || m.address ? `<div class="venue">📍 ${esc([m.venue, m.address].filter(Boolean).join(" · "))}</div>` : ""}
       ${past ? "" : `<div class="btns">
@@ -180,11 +189,9 @@ function matchCard(m) {
     </div></article>`;
 }
 function countdown(m) {
-  const t = new Date(`${m.date}T${m.time || "12:00"}:00`) - new Date();
-  const days = Math.floor(t / 86400000);
-  if (m.date === todayStr()) return "Oggi!";
-  if (days < 1) return "Domani";
-  return `Tra ${Math.ceil(t / 86400000)} giorni`;
+  // giorni di calendario, non ore: la sera prima o la mattina prima è sempre «Domani»
+  const days = Math.round((new Date(`${m.date}T12:00:00`) - new Date(`${todayStr()}T12:00:00`)) / 86400000);
+  return days < 1 ? "Oggi!" : days === 1 ? "Domani" : `Tra ${days} giorni`;
 }
 function renderList() {
   const all = allMatches(!!S.others).filter((m) => !hidden.has(refKey(m.ref)));
@@ -355,7 +362,7 @@ function teamStats(list) {
     let pf = 0, ps = 0;
     for (const s of m.sets) { const [x, y] = s.split("-").map(Number); pf += home ? x : y; ps += home ? y : x; }
     st.pf += pf; st.ps += ps;
-    if (home) (won ? st.hv++ : st.hp++); else (won ? st.av++ : st.ap++);
+    if (m.phase) { /* le finali si giocano spesso in campo neutro */ } else if (home) (won ? st.hv++ : st.hp++); else (won ? st.av++ : st.ap++);
     st.form.push({ won, res: `${my}-${th}`, opp: home ? m.away : m.home, date: m.date });
     if (won && (!st.best || pf - ps > st.best.diff)) st.best = { diff: pf - ps, res: `${my}-${th}`, opp: home ? m.away : m.home };
   }
@@ -468,8 +475,11 @@ function renderRank() {
   $("#rankChips").innerHTML = refs.map((r) => `<button class="chip ${rankSel === refKey(r) ? "on" : ""}" data-k="${esc(refKey(r))}" style="--c:${r.color}">${esc(r.sh || r.n)}</button>`).join("") +
     (refs.length > 1 ? `<button class="chip ${rankSel === "tot" ? "on" : ""}" data-k="tot" style="--c:var(--navy)">Totale stagione</button>` : "");
   if (rankSel === "tot") {
-    const all = [];
-    for (const r of refs) for (const m of DATA[refKey(r)].matches) if (r.t && teamOk(m, r.t)) all.push({ m, t: r.t });
+    const all = [], seen = new Set();
+    for (const r of refs) for (const m of [...DATA[refKey(r)].matches, ...phaseMatches(DATA[refKey(r)])]) {
+      const k = `${m.camp || r.id}-${m.gara}`;
+      if (r.t && teamOk(m, r.t) && !seen.has(k)) { seen.add(k); all.push({ m, t: r.t }); }
+    }
     const teams = [...new Set(refs.map((r) => r.t).filter(Boolean))].join(", ");
     $("#rankBody").innerHTML = statsHtml(teamStats(all), `Statistiche stagione · ${teams || "tutte le squadre"}`) +
       `<p class="muted small center">Somma delle partite giocate in tutti i campionati seguiti.</p>`;
@@ -482,11 +492,13 @@ function renderRank() {
   if (!view || !rows.some((t) => t.team === view)) view = myRow;
   const other = view && view !== myRow;
   const played = rows.some((t) => t.pg > 0);
+  // girone concluso: medaglie alle prime tre e prima in evidenza (non nelle finali seguite a parte)
+  const done = isConcluded(d.matches) && !phaseInfo(d.name);
   const table = rows.length ? `<div class="card rank" style="--c:${r.color}">
-      <h3 class="st-title">Classifica · ${esc(r.n || d.name)}</h3>
+      <h3 class="st-title">Classifica${done ? " finale" : ""} · ${esc(r.n || d.name)}</h3>
       <div class="tbl"><table>
         <thead><tr><th>#</th><th class="tm">Squadra</th><th>PT</th><th>G</th><th>V</th><th>P</th><th>SF</th><th>SS</th><th>QS</th><th>PF</th><th>PS</th><th>QP</th></tr></thead>
-        <tbody>${rows.map((t) => `<tr class="tap ${t.team === myRow ? "me" : ""} ${t.team === view && view !== myRow ? "sel" : ""}" data-team="${esc(t.team)}"><td>${t.pos}</td><td class="tm">${esc(t.team)}</td><td><b>${t.pt}</b></td><td>${t.pg}</td><td>${t.pv}</td><td>${t.pp}</td><td>${t.sf}</td><td>${t.ss}</td><td>${fmt(t.qs, 2)}</td><td>${t.pf}</td><td>${t.ps}</td><td>${fmt(t.qp, 2)}</td></tr>`).join("")}</tbody>
+        <tbody>${rows.map((t) => `<tr class="tap ${t.team === myRow ? "me" : ""} ${t.team === view && view !== myRow ? "sel" : ""} ${done && t.pos === 1 ? "first" : ""}" data-team="${esc(t.team)}"><td>${done && MEDAL[t.pos] ? `<span role="img" aria-label="${t.pos}ª classificata">${MEDAL[t.pos]}</span>` : t.pos}</td><td class="tm">${esc(t.team)}</td><td><b>${t.pt}</b></td><td>${t.pg}</td><td>${t.pv}</td><td>${t.pp}</td><td>${t.sf}</td><td>${t.ss}</td><td>${fmt(t.qs, 2)}</td><td>${t.pf}</td><td>${t.ps}</td><td>${fmt(t.qp, 2)}</td></tr>`).join("")}</tbody>
       </table></div>
       ${other ? `<div class="viewing"><span>Stai guardando <b>${esc(view)}</b></span>${myRow ? `<button type="button" class="btn sm" data-back>↩ Torna a ${esc(r.t)}</button>` : ""}</div>` : `<p class="tap-hint">👆 Tocca una squadra per vedere le sue statistiche e le sue partite</p>`}
       <p class="muted small">${played ? "" : "Nessuna partita giocata ancora. "}PT punti · G giocate · V vinte · P perse · SF/SS set fatti/subiti · QS quoziente set · PF/PS punti fatti/subiti · QP quoziente punti${d.standingsSource === "calcolata" ? " · classifica calcolata dai risultati" : " · fonte FIPAV"}</p>
@@ -500,22 +512,23 @@ function renderRank() {
     if (t !== view && t !== myRow) document.querySelector("#rankBody .games")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   if (!view) {
-    $("#rankBody").innerHTML = table + projectionHtml(d, r) + `<p class="muted small center">Scegli una squadra da seguire, o tocca una squadra in classifica, per vedere statistiche e partite.</p>`;
+    $("#rankBody").innerHTML = table + (done ? "" : projectionHtml(d, r)) + `<p class="muted small center">Scegli una squadra da seguire, o tocca una squadra in classifica, per vedere statistiche e partite.</p>`;
     return;
   }
   const ms = teamMatches(d, view);
-  const list = ms.map((m) => ({ m, t: view }));
+  const fin = teamMatches({ matches: phaseMatches(d) }, view, true);
+  const list = [...ms, ...fin].map((m) => ({ m, t: view }));
   const vr = other ? { ...r, t: view, color: "#F2A516" } : r;
-  $("#rankBody").innerHTML = table + gamesBoxHtml(ms, view, vr.color) + statsHtml(teamStats(list), `Statistiche · ${other ? view : r.t}`) + projectionHtml(d, vr);
+  $("#rankBody").innerHTML = table + phaseBoxHtml(d, fin, view) + gamesBoxHtml(ms, view, vr.color) + statsHtml(teamStats(list), `Statistiche · ${other ? view : r.t}${fin.some((m) => m.result) ? " · con la fase finale" : ""}`) + (done ? "" : projectionHtml(d, vr));
 }
 
 // ---------- partite di una squadra (dalla classifica) ----------
 const nTeam = (x) => String(x || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-function teamMatches(d, team) {
+function teamMatches(d, team, strict = false) {
   const k = nTeam(team);
   let ms = d.matches.filter((m) => nTeam(m.home) === k || nTeam(m.away) === k);
   const exact = ms.length > 0;
-  if (!exact) ms = d.matches.filter((m) => nTeam(m.home).includes(k) || nTeam(m.away).includes(k) || (k.includes(nTeam(m.home)) && nTeam(m.home).length > 5) || (k.includes(nTeam(m.away)) && nTeam(m.away).length > 5));
+  if (!exact && !strict) ms = d.matches.filter((m) => nTeam(m.home).includes(k) || nTeam(m.away).includes(k) || (k.includes(nTeam(m.home)) && nTeam(m.home).length > 5) || (k.includes(nTeam(m.away)) && nTeam(m.away).length > 5));
   return ms.map((m) => {
     const home = exact ? nTeam(m.home) === k : (nTeam(m.home).includes(k) || k.includes(nTeam(m.home)));
     let win = null;
@@ -523,22 +536,33 @@ function teamMatches(d, team) {
     return { ...m, isHome: home, opp: home ? m.away : m.home, win };
   });
 }
-function gamesBoxHtml(ms, team, color) {
-  const played = ms.filter((m) => m.result).sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`));
-  const next = ms.filter((m) => !m.result && m.date).sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)).slice(0, 3);
-  const fd = (dt) => dt ? new Date(dt + "T12:00:00").toLocaleDateString("it-IT", { day: "numeric", month: "short" }) : "–";
-  const row = (m) => `<div class="tg ${m.result ? (m.win ? "w" : "l") : "nx"}" data-gara="${esc(m.gara || "")}">
-      <div class="tg-d"><b>${esc(fd(m.date))}</b><span>${m.isHome ? "Casa" : "Trasf."}</span></div>
-      <div class="tg-t"><div class="tg-n"><span class="${m.isHome ? "me" : ""}">${esc(m.home)}</span> – <span class="${m.isHome ? "" : "me"}">${esc(m.away)}</span></div>
+const MEDAL = { 1: "🥇", 2: "🥈", 3: "🥉" };
+const fdShort = (dt) => dt ? new Date(dt + "T12:00:00").toLocaleDateString("it-IT", { day: "numeric", month: "short" }) : "–";
+const gameRow = (m) => `<div class="tg ${m.result ? (m.win ? "w" : "l") : "nx"}" data-gara="${esc(m.gara || "")}">
+      <div class="tg-d"><b>${esc(fdShort(m.date))}</b><span>${m.phase ? "Finali" : m.isHome ? "Casa" : "Trasf."}</span></div>
+      <div class="tg-t">${m.phase ? `<div class="tg-p">${esc(m.phase)}</div>` : ""}<div class="tg-n"><span class="${m.isHome ? "me" : ""}">${esc(m.home)}</span> – <span class="${m.isHome ? "" : "me"}">${esc(m.away)}</span></div>
         <div class="tg-s">${m.result ? esc(m.sets.join(" · ")) : esc((m.time ? "ore " + m.time : "orario da definire") + (m.venue ? " · " + m.venue : ""))}</div></div>
       ${m.result ? `<div class="tg-r">${esc(m.result.replace("-", "–"))}</div>` : ""}
     </div>`;
+// semifinali e finali della squadra, con il piazzamento quando la finale è giocata
+function phaseBoxHtml(d, fin, team) {
+  if (!fin.length) return "";
+  const pos = placement(d.phases, team);
+  return `<div class="card games final" style="--c:var(--sun)">
+      <h3 class="st-title">Fase finale · ${esc(team)}</h3>
+      ${pos ? `<div class="place"><span>${MEDAL[pos] || "🏐"}</span><b>${pos}° posto</b></div>` : ""}
+      ${fin.map(gameRow).join("")}
+    </div>`;
+}
+function gamesBoxHtml(ms, team, color) {
+  const played = ms.filter((m) => m.result).sort((a, b) => `${b.date}${b.time}`.localeCompare(`${a.date}${a.time}`));
+  const next = ms.filter((m) => !m.result && m.date).sort((a, b) => `${a.date}${a.time}`.localeCompare(`${b.date}${b.time}`)).slice(0, 3);
   const form = played.slice(0, 5).reverse().map((m) => `<i class="fm ${m.win ? "w" : "l"}">${m.win ? "V" : "P"}</i>`).join("");
   return `<div class="card games" style="--c:${color}">
       <h3 class="st-title">Partite giocate · ${esc(team)}</h3>
       ${form ? `<div class="tm-form"><span class="muted small">Ultime ${Math.min(5, played.length)}</span> ${form}</div>` : ""}
-      ${played.length ? played.map(row).join("") : `<p class="muted">Nessuna partita giocata ancora.</p>`}
-      ${next.length ? `<h4 class="tm-h">Prossime</h4>${next.map(row).join("")}` : ""}
+      ${played.length ? played.map(gameRow).join("") : `<p class="muted">Nessuna partita giocata ancora.</p>`}
+      ${next.length ? `<h4 class="tm-h">Prossime</h4>${next.map(gameRow).join("")}` : ""}
     </div>`;
 }
 

@@ -3,6 +3,7 @@ import { importTour } from "./tour.js";
 import { pageUrl, refFromUrl, parseCampionato, parseCampionatiList, htmlToLines, DEFAULT_BASE } from "./fipav.js";
 import { getVapid, sendPush, b64u, unb64u } from "./push.js";
 import { buildIcs } from "./ics.js";
+import { phaseInfo, teamKey } from "../public/phase-core.js";
 
 const TZ = "Europe/Rome";
 const json = (data, status = 200, extra = {}) =>
@@ -55,6 +56,20 @@ async function getCamp(env, ref, maxAgeMin = 60) {
   return { data, changes };
 }
 
+// Fasi finali di un girone (campionati a parte sul portale): solo le gare in cui c'è una squadra del girone.
+async function getPhases(env, ref, data, maxAgeMin) {
+  const teams = new Set(data.teams.map(teamKey));
+  const all = await Promise.all((data.phaseRefs || []).slice(0, 8).map(async ({ id, name }) => {
+    const pref = { ...ref, id };
+    try {
+      const got = await getCamp(env, pref, maxAgeMin);
+      const matches = got.data.matches.filter((m) => teams.has(teamKey(m.home)) || teams.has(teamKey(m.away)));
+      return { id, name: got.data.name, ...phaseInfo(name), matches };
+    } catch (e) { return null; } // il girone resta visibile, la fase finale al prossimo giro
+  }));
+  return all.filter((p) => p && p.matches.length).sort((a, b) => a.order - b.order);
+}
+
 function romeNow() {
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hour12: false })
     .formatToParts(new Date()).map((p) => [p.type, p.value]));
@@ -82,13 +97,18 @@ function decodeToken(t) { return JSON.parse(new TextDecoder().decode(unb64u(t)))
 
 async function handleIcs(env, token) {
   const cfg = decodeToken(token);
-  const items = [];
+  const items = [], seen = new Set((cfg.r || []).map((r) => String(r.id)));
   for (const r of cfg.r || []) {
     const ref = normRef({ id: r.id, s: r.s, c: r.c, p: r.p, base: r.b || DEFAULT_BASE });
     try {
       const { data } = await getCamp(env, ref, 120);
       const camp = { id: ref.id, name: r.n || data.name, short: r.sh || r.n || data.name };
       for (const m of data.matches) if (teamMatch(m, r.t)) items.push({ m, camp });
+      for (const p of await getPhases(env, ref, data, 120)) {
+        const mine = seen.has(p.id) ? [] : p.matches.filter((m) => teamMatch(m, r.t));
+        if (mine.length) seen.add(p.id);
+        for (const m of mine) items.push({ m: { ...m, giornata: 0 }, camp: { id: p.id, name: `${camp.name} · ${p.label}`, short: `${camp.short} · ${p.label}` } });
+      }
     } catch (e) { /* salta il campionato non raggiungibile */ }
   }
   items.sort((a, b) => `${a.m.date}${a.m.time}`.localeCompare(`${b.m.date}${b.m.time}`));
@@ -115,10 +135,13 @@ async function runReminders(env) {
     if (!camps.has(campKey(ref))) camps.set(campKey(ref), ref);
   }
   const loaded = new Map();
+  const recent = async (k) => ((await env.KV.get(`chg:${k}`, "json")) || []).filter((c) => Date.now() - c.at < 3 * 86400000);
   for (const [k, ref] of camps) {
     try {
       const got = await getCamp(env, ref, 170);
-      got.changes = ((await env.KV.get(`chg:${k}`, "json")) || []).filter((c) => Date.now() - c.at < 3 * 86400000);
+      got.changes = await recent(k);
+      got.phases = await getPhases(env, ref, got.data, 170);
+      for (const f of got.phases) f.changes = await recent(campKey({ ...ref, id: f.id }));
       loaded.set(k, got);
     } catch (e) { /* riprova al prossimo giro */ }
   }
@@ -127,13 +150,22 @@ async function runReminders(env) {
     const p = s.prefs;
     const hour = Number.isFinite(+p.hour) ? +p.hour : 9;
     const rem = p.reminders || [];
-    const msgs = [];
+    const msgs = [], follow = [], seen = new Set((p.refs || []).map((r) => String(r.id)));
     for (const r of p.refs || []) {
       const ref = normRef({ id: r.id, s: r.s, c: r.c, p: r.p, base: r.b || DEFAULT_BASE });
       const got = loaded.get(campKey(ref));
       if (!got) continue;
       const short = r.sh || r.n || got.data.name;
-      for (const m of got.data.matches) {
+      follow.push({ r, ref, short, matches: got.data.matches, changes: got.changes });
+      // le fasi finali del girone, se non sono già seguite a parte
+      for (const f of got.phases) {
+        if (seen.has(f.id) || !f.matches.some((m) => teamMatch(m, r.t))) continue;
+        seen.add(f.id);
+        follow.push({ r, ref: { ...ref, id: f.id }, short: `${short} · ${f.label}`, matches: f.matches, changes: f.changes });
+      }
+    }
+    for (const { r, ref, short, matches, changes } of follow) {
+      for (const m of matches) {
         if (!m.date || m.date < now.date || !teamMatch(m, r.t)) continue;
         for (const d of rem) {
           if (addDays(m.date, -d) !== now.date) continue;
@@ -150,7 +182,7 @@ async function runReminders(env) {
           } });
         }
       }
-      if (p.changes !== false) for (const c of got.changes) {
+      if (p.changes !== false) for (const c of changes) {
         const m = c.after;
         if (!teamMatch(m, r.t) || !m.date || m.date < now.date || c.at < (s.at || 0)) continue;
         msgs.push({ sk: `sentchg:${s.key.slice(4)}:${ref.id}:${m.gara}:${m.date}${m.time}:${(m.venue || "").slice(0, 20)}`, data: {
@@ -204,7 +236,8 @@ export default {
         const ref = normRef(url.searchParams);
         if (!/^\d+$/.test(ref.id)) return json({ error: "Manca l'id del campionato" }, 400);
         const { data, stale } = await getCamp(env, ref, url.searchParams.get("fresh") ? 0 : 60);
-        return json({ ...data, ref, stale: !!stale });
+        const phases = await getPhases(env, ref, data, url.searchParams.get("fresh") ? 0 : 60);
+        return json({ ...data, phases, ref, stale: !!stale });
       }
       if (path === "/api/campionati") {
         const ref = normRef(url.searchParams);
