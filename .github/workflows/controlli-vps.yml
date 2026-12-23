@@ -34,8 +34,8 @@ jobs:
       - name: Avvio con gli stessi limiti
         run: |
           mkdir -p /tmp/dati && sudo chown 1000:1000 /tmp/dati
-          docker run -d --name c --init --read-only --tmpfs /tmp:size=16m --cap-drop ALL --security-opt no-new-privileges:true --memory 384m --pids-limit 128 -v /tmp/dati:/dati -p 8080:8080 calendario
-          for i in $(seq 20); do curl -fs http://localhost:8080/healthz && exit 0; sleep 1; done; docker logs c; exit 1
+          docker run -d --name prova --init --read-only --tmpfs /tmp:size=16m --cap-drop ALL --security-opt no-new-privileges:true --memory 384m --pids-limit 128 -v /tmp/dati:/dati -p 8080:8080 calendario
+          for i in $(seq 20); do curl -fs http://localhost:8080/healthz && exit 0; sleep 1; done; docker logs prova; exit 1
   browser:
     runs-on: ubuntu-latest
     timeout-minutes: 10
