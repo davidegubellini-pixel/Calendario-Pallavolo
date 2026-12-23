@@ -29,7 +29,7 @@ test("ognuno vede le partite delle squadre che segue, più quelle senza campiona
 test("elenco ricevuto: solo i campi previsti, righe rotte scartate, forma sbagliata rifiutata", () => {
   assert.equal(JSON.stringify(CLUB).includes("segreto"), false);
   const c = cleanClub({ base: "boh", teams: [null, { id: "<b>" }, { id: "a", name: 5 }], matches: [{ ...RAW.matches[0], date: "2026-13-45" }, { ...RAW.matches[0], id: "../x" }, { ...RAW.matches[0], time: "alle 9" }] });
-  assert.deepEqual([c.base, c.teams, c.matches.length, c.matches[0].time], ["https://bologna.federvolley.it", [{ id: "a", name: "5", championships: [] }], 1, ""]);
+  assert.deepEqual([c.base, c.teams, c.matches.length, c.matches[0].time], ["https://bologna.federvolley.it", [{ id: "a", name: "5", short: "5", championships: [] }], 1, ""]);
   for (const x of [null, {}, { teams: [] }, "x"]) assert.throws(() => cleanClub(x));
 });
 test("già importata a mano: è la stessa partita solo con stesso giorno, ora e squadra", () => {
@@ -37,6 +37,11 @@ test("già importata a mano: è la stessa partita solo con stesso giorno, ora e 
   assert.equal(sameGame(m, "2026-12-27", "09:00", "Pallavolo Ozzano – Jesolo"), true);
   assert.equal(sameGame(m, "2026-12-27", "10:00", "Pallavolo Ozzano – Jesolo"), false); assert.equal(sameGame(m, "2026-12-27", "09:00", "Masi – Jesolo"), false);
   assert.equal(sameGame(m, "2026-12-27", "09:00", "Pallavolo Ozzano – Volley Montichiari"), false, "altra nostra squadra alla stessa ora"); assert.equal(sameGame(m, "2026-12-27", "09:00", "JESOLO VOLLEY – OZZANO"), true);
+});
+test("Torneo Torri come è inserito davvero: squadra a parte senza girone, già importato dal link", () => {
+  const club = cleanClub({ base: RAW.base, teams: [RAW.teams[0], { id: "torri", name: "Pallavolo Ozzano U14 - Torneo Torri", short: "U14 - Torneo Torri", championships: [] }], matches: [{ id: "x", team: "torri", date: "2026-12-27", time: "15:45", home: "Pallavolo Ozzano U14 - Torneo Torri", away: "SSV BOZEN", competition: "Volley Christmas Cup" }] });
+  const [m] = clubMatches(club, [U14]); assert.equal(m.team.short, "U14 - Torneo Torri");
+  assert.equal(sameGame(m, "2026-12-27", "15:45", "PALLAVOLO OZZANO SSV BOZEN"), true); assert.equal(sameGame(m, "2026-12-27", "15:45", "PALLAVOLO OZZANO UNION VOLLEY JESOLO"), false); assert.equal(sameGame(m, "2026-12-27", "15:45", "SSV BOZEN VOLLEY MONTICHIARI"), false);
 });
 test("scelte salvate: solo sì o no", () => {
   const club = { t14: false, "a b": true, x: "sì" };

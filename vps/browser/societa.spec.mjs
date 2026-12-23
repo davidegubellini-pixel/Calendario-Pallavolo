@@ -31,6 +31,15 @@ test("torneo già importato a mano: la partita non si raddoppia", async ({ page 
   await page.evaluate(([date]) => { const s = JSON.parse(localStorage.getItem("pv-settings")) || {}; s.tours = [{ id: "x", name: "Torri", color: "#E05297", team: "OZZANO", matches: [{ date, time: "09:00", home: "OZZANO", away: "JESOLO VOLLEY", venue: "" }], groups: {}, teams: [] }]; s.refs ??= [{ b: "https://bologna.federvolley.it", id: "93134", s: "2450", c: "70", p: "17192", t: "Ozzano", n: "Under 14", sh: "U14", color: "#14A3A3" }]; localStorage.setItem("pv-settings", JSON.stringify(s)); }, [day(1)]);
   await page.reload(); await expect(card(page, "JESOLO")).toHaveCount(1); await expect(card(page, "JESOLO")).toContainText("Torri"); await expect(card(page, "<b>Zola")).toBeVisible();
 });
+test("Torri come è inserito davvero: nome breve, e nessun doppione per chi l'ha importato dal link", async ({ page, context }) => {
+  const N = "Pallavolo Ozzano U14 - Torneo Torri", t = m("b1", "torri", 2, "SSV BOZEN", { home: N, competition: "Volley Christmas Cup", time: "15:45" });
+  await context.unroute("**/api/club"); await context.route("**/api/club", (r) => r.fulfill({ json: { ...CLUB, teams: [CLUB.teams[0], { id: "torri", name: N, short: "U14 - Torneo Torri", championships: [] }], matches: [t] } })); await page.reload();
+  await expect(card(page, "SSV BOZEN")).toContainText("ore 15:45 · U14 - Torneo Torri"); await expect(card(page, "SSV BOZEN")).toContainText("Volley Christmas Cup"); await expect(page.locator("#chips .chip", { hasText: "Torneo Torri" })).toHaveText("U14 - Torneo Torri");
+  const tour = { id: "x", name: "Torri", color: "#E05297", team: "PALLAVOLO OZZANO", matches: [{ date: day(2), time: "15:45", home: "PALLAVOLO OZZANO", away: "SSV BOZEN", venue: "" }], groups: {}, teams: [] };
+  await tab(page, "set"); await page.locator("#appTitle").fill("Prova"); await page.locator("#appTitle").blur(); // salva le impostazioni iniziali
+  await page.evaluate((x) => { const s = JSON.parse(localStorage.getItem("pv-settings")); s.tours = [x]; localStorage.setItem("pv-settings", JSON.stringify(s)); }, tour); await page.reload();
+  await expect(page.locator("#list .match", { hasText: "SSV BOZEN" })).toHaveCount(1); await expect(page.locator("#chips .chip", { hasText: "Torneo Torri" })).toHaveCount(1);
+});
 test("Bordocampo fermo o telefono senza rete: resta l'ultima copia", async ({ page, context, errors }) => {
   await context.unroute("**/api/club"); await context.route("**/api/club", (r) => r.fulfill({ status: 502, body: "" })); await page.reload();
   await expect(card(page, "Jesolo")).toBeVisible(); errors.length = 0;
