@@ -1,0 +1,48 @@
+# Test della versione per il server. Non pubblica nulla: Cloudflare e il server fanno ognuno per conto suo.
+name: Controlli
+on:
+  push:
+    branches: [main, vps-parallelo]
+  pull_request:
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: vps
+jobs:
+  logica:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm test
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash test/deploy.test.sh
+  contenitore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Costruzione come sul server
+        run: docker build --build-arg VERSION=prova -f Dockerfile -t calendario ..
+      - name: Avvio con gli stessi limiti
+        run: |
+          mkdir -p /tmp/dati && sudo chown 1000:1000 /tmp/dati
+          docker run -d --name c --init --read-only --tmpfs /tmp:size=16m --cap-drop ALL --security-opt no-new-privileges:true --memory 384m --pids-limit 128 -v /tmp/dati:/dati -p 8080:8080 calendario
+          for i in $(seq 20); do curl -fs http://localhost:8080/healthz && exit 0; sleep 1; done; docker logs c; exit 1
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+        env: { PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1" }
+      - run: npm run test:browser

@@ -3,3 +3,4 @@
 !public
 !vps/*.mjs
 !vps/package.json
+!vps/test

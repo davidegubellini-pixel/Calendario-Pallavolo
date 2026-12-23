@@ -14,7 +14,7 @@ mkdirSync(backups, { recursive: true, mode: 0o700 });
 const net = { blockedHosts: [new URL(origin).hostname] };
 globalThis.fetch = createSafeFetch(net); // tutto il traffico in uscita passa dal controllo
 const kv = createKv(db);
-const app = createApp({ kv, db, origin, net });
+const app = createApp({ kv, db, origin, net, version: process.env.VERSION || "" });
 await app.ready(); // crea le chiavi delle notifiche al primo avvio
 
 function backup() {

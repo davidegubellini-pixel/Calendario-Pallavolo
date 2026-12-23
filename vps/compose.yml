@@ -3,6 +3,7 @@ name: calendario
 
 services:
   calendario:
+    image: calendario-calendario:latest
     build:
       context: ..
       dockerfile: vps/Dockerfile

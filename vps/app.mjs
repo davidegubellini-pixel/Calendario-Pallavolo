@@ -14,20 +14,24 @@ const sha = (x, f) => createHash("sha256").update(x).digest(f);
 
 // I file si leggono una volta all'avvio: un percorso che non è nell'elenco non esiste.
 function loadAssets(dir = PUBLIC) {
-  const files = new Map(), inline = new Set();
+  const files = new Map(), inline = new Set(), all = createHash("sha256");
   for (const e of readdirSync(dir, { recursive: true, withFileTypes: true })) {
     if (!e.isFile()) continue;
     const full = join(e.parentPath, e.name), ext = extname(e.name), body = readFileSync(full);
+    all.update(e.name).update(body);
     files.set("/" + relative(dir, full).split(sep).join("/"), { body, type: TYPES[ext] || "application/octet-stream", etag: `"${sha(body, "hex").slice(0, 20)}"` });
     // script scritti dentro le pagine: solo questi sono autorizzati, riconosciuti dalla loro impronta
     if (ext === ".html") for (const m of body.toString().matchAll(/<script>([\s\S]*?)<\/script>/g)) inline.add(sha(m[1], "base64"));
     if (ext === ".html" || ext === ".js") for (const m of body.toString().matchAll(/\son[a-z]+="([^"$]+)"/g)) inline.add(sha(m[1], "base64"));
   }
   files.set("/", files.get("/index.html"));
+  // la copia senza rete sul telefono cambia nome da sola a ogni modifica, senza numeri da aggiornare a mano
+  const sw = files.get("/sw.js"), body = Buffer.from(sw.body.toString().replace(/const CACHE = "[^"]*"/, `const CACHE = "pv-${all.digest("hex").slice(0, 12)}"`));
+  files.set("/sw.js", { ...sw, body, etag: `"${sha(body, "hex").slice(0, 20)}"` });
   return { files, inline: [...inline].map((h) => `'sha256-${h}'`).join(" ") };
 }
 
-export function createApp({ kv, db, origin, net = {}, importTimeout = 20000, limiter = createLimiter(), log = console }) {
+export function createApp({ kv, db, origin, net = {}, importTimeout = 20000, version = "", limiter = createLimiter(), log = console }) {
   const { files, inline } = loadAssets();
   const env = { KV: kv, VAPID_SUBJECT: origin, ASSETS: { fetch: async () => new Response("Pagina non trovata", { status: 404 }) } };
   const quiet = (p) => Promise.resolve(p).catch((e) => log.error("attività in secondo piano:", e.message));
@@ -71,7 +75,7 @@ export function createApp({ kv, db, origin, net = {}, importTimeout = 20000, lim
   }
 
   async function route({ method, path, query, body, who }) {
-    if (path === "/healthz") { await kv.get("vapid"); return Response.json({ ok: true }); }
+    if (path === "/healthz") { await kv.get("vapid"); return Response.json({ ok: true, version }); }
     const api = path.startsWith("/api/"), cal = path.startsWith("/cal/");
     if (!api && !cal) {
       const f = method === "POST" ? null : files.get(path);

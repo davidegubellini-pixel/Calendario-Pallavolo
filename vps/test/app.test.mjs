@@ -33,7 +33,8 @@ test("serve le pagine con intestazioni di sicurezza e senza uscire dalla cartell
   for (const p of ["/../src/worker.js", "/%2e%2e/src/worker.js", "/..%2fvps/server.mjs", "/wrangler.jsonc", "//evil.test/x", "/nulla"]) assert.equal((await call(p)).status, 404, p);
   assert.equal((await call("/", { method: "DELETE" })).status, 405);
   assert.equal((await call("/", { method: "POST" })).status, 404);
-  assert.deepEqual((await call("/healthz")).json(), { ok: true });
+  assert.deepEqual((await call("/healthz")).json(), { ok: true, version: "" });
+  assert.match((await call("/sw.js")).text, /const CACHE = "pv-[0-9a-f]{12}"/);
 });
 test("gli strumenti di sviluppo sono chiusi", async (t) => {
   const { call } = await start(t);
