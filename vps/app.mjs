@@ -43,7 +43,7 @@ export function createApp({ kv, db, origin, net = {}, importTimeout = 20000, ver
     "permissions-policy": "camera=(), microphone=(), payment=()",
     "content-security-policy": [
       "default-src 'self'", `script-src 'self' https://cdn.jsdelivr.net 'unsafe-hashes' ${inline}`, "worker-src 'self' blob:",
-      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com", "font-src 'self' https://fonts.gstatic.com", "img-src 'self' data: blob:",
+      "style-src 'self' 'unsafe-inline'", "font-src 'self'", "img-src 'self' data: blob:",
       "connect-src 'self' https://cdn.jsdelivr.net https://nominatim.openstreetmap.org https://overpass-api.de https://overpass.kumi.systems https://maps.mail.ru",
       "object-src 'none'", "base-uri 'none'", "form-action 'self'", "frame-ancestors 'none'",
     ].join("; "),
