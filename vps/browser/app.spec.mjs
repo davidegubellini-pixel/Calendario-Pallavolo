@@ -39,6 +39,19 @@ test("classifiche: squadra avversaria, ritorno e totale", async ({ page }) => {
   await expect(page.getByText("Proiezione fine campionato")).toBeVisible();
   await page.getByRole("button", { name: "Totale stagione" }).click(); await expect(page.locator(".kpis b").first()).toHaveText("8");
 });
+const follow = (page, id, n) => page.evaluate(([id, n]) => localStorage.setItem("pv-settings", JSON.stringify({ refs: [{ b: "https://bologna.federvolley.it", s: "2450", c: "70", p: "17192", id, t: "Ozzano", n, sh: "Cavicchi", color: "#14A3A3" }] })), [id, n]);
+test("fasi finali: la finale arriva da sola, podio e conto dei giorni", async ({ page }) => {
+  await expect(page.locator("#next .count")).toHaveText("Tra 3 giorni");
+  await follow(page, "93903", "Trofeo Cavicchi"); await page.reload();
+  await expect(page.locator("#next .teams")).toContainText("Castenaso Volley"); await expect(page.locator("#next .count")).toHaveText("Domani");
+  await expect(page.locator("#list .match")).toHaveCount(1); await expect(page.locator("#list .match")).toContainText("Finale 1°–2° posto");
+  await tab(page, "rank");
+  await expect(page.locator(".rank tr.first .tm")).toHaveText("Pallavolo Ozzano"); await expect(page.locator(".rank [role=img]")).toHaveCount(3);
+  await expect(page.locator(".final .tg")).toHaveCount(2); await expect(page.locator(".final .place")).toHaveCount(0);
+  await expect(page.locator(".proj")).toHaveCount(0); await expect(page.locator(".kpis b").first()).toHaveText("3");
+  await follow(page, "93904", "Trofeo Cavicchi"); await page.reload(); await tab(page, "rank");
+  await expect(page.locator(".final .place")).toContainText("2° posto");
+});
 test("impostazioni: tema, campionato nuovo e calendario da abbonare", async ({ page }) => {
   await tab(page, "set");
   await page.locator("[data-theme-opt=notte]").click();
