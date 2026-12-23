@@ -1,6 +1,6 @@
 // Service worker: funziona anche offline e riceve le notifiche.
-const CACHE = "pv-v23";
-const SHELL = ["/", "/index.html", "/style.css", "/app.js", "/art.js", "/poi.js", "/scout.js", "/tours.js", "/tour-core.js", "/poi-core.js", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/logo-header.png"];
+const CACHE = "pv-v24";
+const SHELL = ["/", "/index.html", "/style.css", "/app.js", "/art.js", "/poi.js", "/tours.js", "/tour-core.js", "/poi-core.js", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/logo-header.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
