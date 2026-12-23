@@ -727,6 +727,8 @@ function bind() {
   $$(".tabs button").forEach((b) => b.onclick = () => {
     $$(".tabs button").forEach((x) => x.classList.toggle("active", x === b));
     $$(".view").forEach((v) => v.classList.toggle("active", v.id === `view-${b.dataset.view}`));
+    const ball = b.querySelector(".tab-ball"); // il pallone rotola a ogni tocco, anche se la scheda è già aperta
+    if (ball) { ball.classList.remove("roll"); void ball.getBoundingClientRect(); ball.classList.add("roll"); }
     scrollTo(0, 0);
   });
   $("#refresh").onclick = () => loadAll(true);

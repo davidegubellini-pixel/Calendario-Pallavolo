@@ -1,5 +1,5 @@
 // Service worker: funziona anche offline e riceve le notifiche.
-const CACHE = "pv-v26";
+const CACHE = "pv-v27";
 const SHELL = ["/", "/index.html", "/style.css", "/app.js", "/art.js", "/poi.js", "/tours.js", "/tour-core.js", "/poi-core.js", "/phase-core.js", "/club-core.js", "/manifest.webmanifest", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/logo-header.png", "/fonts/poppins-400.woff2", "/fonts/poppins-600.woff2", "/fonts/poppins-700.woff2", "/fonts/inter.woff2", "/fonts/jetbrains-mono.woff2", "/fonts/bangers.woff2"];
 
 self.addEventListener("install", (e) => {
