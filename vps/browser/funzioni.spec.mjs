@@ -99,7 +99,10 @@ test("campionati: modifica, tutte le squadre, link incollato e rimozione", async
   await page.locator("#fAll").click(); await expect(page.locator("#fTeam")).toHaveValue(""); await page.locator("#fTeam").fill("PV"); await expect(page.locator("#teamList .opt.on")).toHaveCount(1);
   await page.locator("#fName").fill("La mia U13"); await page.locator(".sw").nth(5).click(); await page.locator("#fSave").click();
   await expect(page.locator("#refs .ref").first()).toContainText("La mia U13"); await expect(page.locator("#refs .ref").first()).toContainText("Squadra: PV");
+  // rete lenta: i pulsanti rispondono anche prima dell'elenco delle squadre
+  let go; const slow = new Promise((r) => { go = r; }); await page.route("**/api/campionato?**", async (r) => { await slow; await r.continue(); });
   await page.locator("[data-edit='0']").click(); await page.locator("#fDel").click(); await expect(page.locator("#refs .ref")).toHaveCount(3);
+  go(); await page.unrouteAll({ behavior: "wait" });
   await page.locator("#addRef").click(); await page.locator("#useLink").click(); await toast(page, "Link non valido: deve contenere campionatoId");
   const link = async (id) => { await page.locator("#pasteLink").fill(`https://bologna.federvolley.it/x.aspx?CampionatoId=${id}&StagioneId=2450&ComitatoId=70&PId=17192`); await page.locator("#useLink").click(); await expect(page.locator("#teamList .opt").first()).toBeVisible(); await page.locator("#fSave").click(); };
   await link("93134"); await toast(page, "Campionato già presente"); await page.locator("#sheet .icon-btn").click();
