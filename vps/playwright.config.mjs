@@ -5,6 +5,7 @@ export default defineConfig({
   globalSetup: "./browser/pulizia.mjs",
   timeout: 30000,
   fullyParallel: true,
+  workers: process.env.CI ? undefined : 4, // di più esauriscono la memoria del PC
   forbidOnly: !!process.env.CI,
   reporter: [["list"]],
   use: { baseURL: "http://localhost:8099", channel: "chrome", locale: "it-IT", timezoneId: "Europe/Rome", trace: "retain-on-failure" },

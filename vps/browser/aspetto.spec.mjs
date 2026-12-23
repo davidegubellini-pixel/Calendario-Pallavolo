@@ -28,25 +28,38 @@ const scan = () => {
   return bad;
 };
 
-for (const theme of (process.env.TEMI || "notte tech").split(" ")) test(`testi leggibili: tema ${theme}`, async ({ page, context }) => {
+// un giro completo per tema, in due parti: è lungo, quindi ha più tempo degli altri
+const start = async (page, theme) => {
   const width = page.viewportSize().width;
   const bad = {}, look = async (where) => { await page.waitForTimeout(350); expect(await page.evaluate(() => document.documentElement.scrollWidth), `${where}: più larga dello schermo`).toBeLessThanOrEqual(width); for (const [k, v] of Object.entries(await page.evaluate(scan))) bad[`${where} › ${k}`] = `${v.r} (minimo ${v.min}) «${v.txt}»`; };
-  await context.route("**/api/poi?**", (r) => r.fulfill({ json: { lat: 44.44, lon: 11.47, r: 1000, items: ["bar", "pizzeria"].map((k) => ({ n: `Locale ${k}`, k, lat: 44.44, lon: 11.47, d: 50, a: "Via Prova 1", h: "Mo-Fr 08:00-20:00", tel: "051", w: "x.test" })) } }));
   await tab(page, "set"); await page.locator(`[data-theme-opt=${theme}]`).click(); await tab(page, "list");
-  const close = () => page.locator("#sheet .icon-btn").click();
-  await page.locator("#showPast").check(); await page.locator("#showOthers").check(); await look("partite");
-  await page.locator("#next [data-poi]").click(); await expect(page.locator(".poi")).toHaveCount(2); await look("dintorni"); await close();
-  await tab(page, "cal"); await page.locator(".day.has").first().click(); await look("calendario");
-  await tab(page, "rank"); await expect(page.locator("#rankBody table").first()).toBeVisible(); await look("classifiche");
-  await page.locator("#rankBody tr.tap:not(.me)").first().click(); await look("squadra scelta");
-  await tab(page, "set"); await look("impostazioni");
-  await page.locator("[data-edit='0']").click(); await expect(page.locator("#teamList .opt").first()).toBeVisible(); await look("modifica campionato"); await close();
-  await page.locator("#tManual").click(); await look("evento a mano"); await close();
-  await page.locator("#addRef").click(); await page.waitForTimeout(500); await look("aggiungi campionato"); await close();
-  for (const id of ["93903", "93904"]) { await follow(page, id, "Trofeo Cavicchi", { theme }); await look(`${id} partite`); await tab(page, "rank"); await expect(page.locator("#rankBody table").first()).toBeVisible(); await look(`${id} classifiche`); }
-  await follow(page, "93905", "Oggi", { theme, live: "https://www.example.com/live" }); await look("diretta");
-  expect(bad).toEqual({});
-});
+  return { bad, look, close: () => page.locator("#sheet .icon-btn").click() };
+};
+
+for (const theme of ["notte", "tech"]) {
+  test(`testi leggibili, tema ${theme}: partite, calendario e classifiche`, async ({ page, context }) => {
+    test.setTimeout(60000);
+    await context.route("**/api/poi?**", (r) => r.fulfill({ json: { lat: 44.44, lon: 11.47, r: 1000, items: ["bar", "pizzeria"].map((k) => ({ n: `Locale ${k}`, k, lat: 44.44, lon: 11.47, d: 50, a: "Via Prova 1", h: "Mo-Fr 08:00-20:00", tel: "051", w: "x.test" })) } }));
+    const { bad, look, close } = await start(page, theme);
+    await page.locator("#showPast").check(); await page.locator("#showOthers").check(); await look("partite");
+    await page.locator("#next [data-poi]").click(); await expect(page.locator(".poi")).toHaveCount(2); await look("dintorni"); await close();
+    await tab(page, "cal"); await page.locator(".day.has").first().click(); await look("calendario");
+    await tab(page, "rank"); await expect(page.locator("#rankBody table").first()).toBeVisible(); await look("classifiche");
+    await page.locator("#rankBody tr.tap:not(.me)").first().click(); await look("squadra scelta");
+    expect(bad).toEqual({});
+  });
+  test(`testi leggibili, tema ${theme}: impostazioni, fase finale e diretta`, async ({ page }) => {
+    test.setTimeout(60000);
+    const { bad, look, close } = await start(page, theme);
+    await tab(page, "set"); await look("impostazioni");
+    await page.locator("[data-edit='0']").click(); await expect(page.locator("#teamList .opt").first()).toBeVisible(); await look("modifica campionato"); await close();
+    await page.locator("#tManual").click(); await look("evento a mano"); await close();
+    await page.locator("#addRef").click(); await page.waitForTimeout(500); await look("aggiungi campionato"); await close();
+    for (const id of ["93903", "93904"]) { await follow(page, id, "Trofeo Cavicchi", { theme }); await look(`${id} partite`); await tab(page, "rank"); await expect(page.locator("#rankBody table").first()).toBeVisible(); await look(`${id} classifiche`); }
+    await follow(page, "93905", "Oggi", { theme, live: "https://www.example.com/live" }); await look("diretta");
+    expect(bad).toEqual({});
+  });
+}
 
 test("caratteri: arrivano dall'app e mai da Google", async ({ page, context }) => {
   const out = []; page.on("request", (r) => { if (new URL(r.url()).hostname !== "localhost") out.push(r.url()); });
