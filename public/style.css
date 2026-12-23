@@ -1,3 +1,10 @@
+/* caratteri nell'app: nessuna richiesta a Google (licenze in fonts/LICENZA.txt) */
+@font-face { font-family: "Poppins"; font-weight: 400; font-display: swap; src: url("/fonts/poppins-400.woff2") format("woff2"); }
+@font-face { font-family: "Poppins"; font-weight: 600; font-display: swap; src: url("/fonts/poppins-600.woff2") format("woff2"); }
+@font-face { font-family: "Poppins"; font-weight: 700; font-display: swap; src: url("/fonts/poppins-700.woff2") format("woff2"); }
+@font-face { font-family: "Inter"; font-weight: 400 800; font-display: swap; src: url("/fonts/inter.woff2") format("woff2"); }
+@font-face { font-family: "JetBrains Mono"; font-weight: 500 700; font-display: swap; src: url("/fonts/jetbrains-mono.woff2") format("woff2"); }
+@font-face { font-family: "Bangers"; font-weight: 400; font-display: swap; src: url("/fonts/bangers.woff2") format("woff2"); }
 [hidden] { display: none !important; }
 :root {
   --navy: #16325C; --navy2: #20467F; --ink: #1E2A3A; --grey: #7A8699; --line: #E3E8F0;
@@ -71,10 +78,10 @@ h2 { font-size: 16px; margin: 22px 2px 10px; color: var(--navy); }
 /* calendario */
 .cal-head { display: flex; align-items: center; justify-content: space-between; margin: 4px 0 12px; }
 .cal-head h2 { margin: 0; font-size: 20px; text-transform: capitalize; }
-.grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .grid .wd { text-align: center; font-size: 11px; font-weight: 700; color: var(--grey); padding: 4px 0; }
 .grid .wd:last-child { color: var(--red); }
-.day { aspect-ratio: 1 / 1.15; background: var(--card); border-radius: 10px; padding: 4px; font-size: 13px; font-weight: 600; color: var(--grey); border: 0; display: flex; flex-direction: column; align-items: flex-start; cursor: pointer; font-family: inherit; }
+.day { min-width: 0; aspect-ratio: 1 / 1.15; background: var(--card); border-radius: 10px; padding: 4px; font-size: 13px; font-weight: 600; color: var(--grey); border: 0; display: flex; flex-direction: column; align-items: flex-start; cursor: pointer; font-family: inherit; }
 .day.empty { background: transparent; cursor: default; }
 .day.has { background: var(--sand); color: var(--ink); }
 .day.today { outline: 2px solid var(--navy); }
@@ -469,3 +476,23 @@ dialog::backdrop { background: rgba(10, 20, 40, .45); }
 .place { display: flex; align-items: center; gap: 10px; margin: 2px 0 10px; font-size: 20px; }
 .place span { font-size: 30px; line-height: 1; }
 .tg-p { font-size: 11.5px; font-weight: 700; color: var(--grey); }
+
+/* ---- temi scuri: testi leggibili (contrasto minimo 4,5) ---- */
+[data-theme="notte"] { --grey: #A9B5C8; }
+[data-theme="tech"] { --grey: #A3AEC2; --fill: linear-gradient(120deg, #0E7490, #4F46E5 55%, #9333EA); }
+[data-theme="notte"] .tabs button.active, :is([data-theme="notte"], [data-theme="tech"]) .tap-hint { color: #9EC1FF; }
+/* il colore del campionato lo sceglie chi usa l'app: più chiaro come testo, più scuro come sfondo */
+:is([data-theme="notte"], [data-theme="tech"]) :is(.meta, .chip:not(.on), .phase em, .match.other .date) { color: color-mix(in srgb, var(--c) 50%, #fff); }
+:is([data-theme="notte"], [data-theme="tech"]) :is(.chip.on, .tag.tour), [data-theme="notte"] .match:not(.other) .date { background: color-mix(in srgb, var(--c) 60%, #000); color: #fff; }
+:is([data-theme="notte"], [data-theme="tech"]) :is(.form .w, .fm.w, .pp.hi) { background: #1B7A47; }
+:is([data-theme="notte"], [data-theme="tech"]) :is(.form .l, .fm.l, .pp.lo) { background: #BE3144; }
+:is([data-theme="notte"], [data-theme="tech"]) .pp.mid { background: #925C00; }
+:is([data-theme="notte"], [data-theme="tech"]) .form span small { opacity: 1; }
+:is([data-theme="notte"], [data-theme="tech"]) .btn.danger { background: #4A1F28; color: #FFA3AB; }
+:is([data-theme="notte"], [data-theme="tech"]) .match:is(.past, .other) { opacity: .9; }
+[data-theme="notte"] .tag.home { background: #1D4A3A; color: #7FE8BB; }
+[data-theme="tech"] :is(.btn:not(.ghost, .live, .danger), .hero .count, .opt.on, .day.sel) { background: var(--fill); }
+[data-theme="tech"] .hero .btn.sm[style]:not(.live) { background: var(--fill) !important; }
+[data-theme="tech"] .btn.live { background: linear-gradient(120deg, #D81B4F, #BE123C); }
+[data-theme="notte"] .day.sel { background: #2D5BA8; }
+[data-theme="notte"] .day.today { outline-color: #9EC1FF; }
