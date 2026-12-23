@@ -634,14 +634,6 @@ async function editRef(r, idx) {
     $("#teamList").innerHTML = teams.map((n) => `<button type="button" class="opt ${t && n.toLowerCase().includes(t) ? "on" : ""}">${esc(n)}</button>`).join("");
   };
   let teams = [];
-  try {
-    const d = await fetchRef(r);
-    teams = d.teams;
-    if (!r.n) $("#fName").value = d.name;
-    if (!$("#fShort").value) $("#fShort").value = short(d.name);
-    drawTeams(teams);
-    if (!d.matches.length) $("#teamList").innerHTML = `<p class="muted">In questa pagina non trovo partite. Il calendario potrebbe non essere ancora pubblicato.</p>`;
-  } catch (e) { $("#teamList").innerHTML = `<p class="muted">Non riesco a leggere il campionato (${esc(e.message)}).</p>`; }
   $("#fTeam").oninput = () => drawTeams(teams);
   $("#fAll").onclick = () => { $("#fTeam").value = ""; drawTeams(teams); toast("Seguirai tutte le squadre"); };
   $("#teamList").onclick = (e) => { const b = e.target.closest(".opt"); if (!b) return; $("#fTeam").value = b.textContent; drawTeams(teams); };
@@ -655,6 +647,15 @@ async function editRef(r, idx) {
     if (!confirm("Rimuovere questo campionato?")) return;
     S.refs.splice(idx, 1); save(); $("#sheet").close(); render();
   };
+  // per ultimo: i pulsanti devono rispondere anche mentre l'elenco sta arrivando
+  try {
+    const d = await fetchRef(r);
+    teams = d.teams;
+    if (!r.n) $("#fName").value = d.name;
+    if (!$("#fShort").value) $("#fShort").value = short(d.name);
+    drawTeams(teams);
+    if (!d.matches.length) $("#teamList").innerHTML = `<p class="muted">In questa pagina non trovo partite. Il calendario potrebbe non essere ancora pubblicato.</p>`;
+  } catch (e) { $("#teamList").innerHTML = `<p class="muted">Non riesco a leggere il campionato (${esc(e.message)}).</p>`; }
 }
 
 // ---------- notifiche ----------
