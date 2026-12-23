@@ -1,4 +1,4 @@
-// Il codice dell'autore visto da fuori: promemoria, partite spostate, calendario, locali e archivio.
+// Il codice dell'autore visto da fuori: promemoria, partite spostate, calendario e locali.
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -61,18 +61,10 @@ test("locali: posizione, ricerca e cache; servizio fermo", async (t) => {
   await call("/api/poi?q=ozzano&r=5000"); assert.equal(n, 2);
   up = false; assert.equal((await call("/api/poi?q=Altrove")).status, 404);
 });
-test("archivio scout: si legge col codice, si scrive col PIN", async (t) => {
-  const { call } = await start(t), post = (p, body) => call("/api/archive/" + p, { method: "POST", body });
-  const a = (await post("create", { name: "<b>Ozzano" })).json(); assert.match(a.pin, /^\d{6}$/); assert.equal(a.name, "bOzzano");
-  const scout = { id: "gara-1", level: 1, date: "2026-12-12", usName: "Ozzano", themName: "X", sets: [{ us: 25, them: 20, ev: [] }] }, wrong = a.pin === "000000" ? "111111" : "000000";
-  assert.equal((await post("publish", { code: a.code, pin: wrong, scout })).status, 403);
-  assert.equal((await post("publish", { code: a.code, pin: a.pin, scout: { level: 9 } })).status, 400);
-  for (let i = 0; i < 2; i++) assert.equal((await post("publish", { code: a.code, pin: a.pin, scout })).status, 200);
-  const list = (await call("/api/archive/" + a.code)).json(); assert.equal(list.items.length, 1); assert.deepEqual(list.items[0].sets, ["25-20"]);
-  assert.equal((await call(`/api/archive/${a.code}/gara-1`)).json().usName, "Ozzano");
-  assert.equal((await post("check-pin", { code: a.code, pin: a.pin })).status, 200);
-  assert.equal((await post("delete", { code: a.code, pin: a.pin, id: "gara-1" })).status, 200);
-  assert.equal((await call(`/api/archive/${a.code}/gara-1`)).status, 404); assert.equal((await call("/api/archive/NESSUNO9")).status, 404);
-  for (let i = 0; i < 10; i++) await post("check-pin", { code: a.code, pin: wrong });
-  assert.equal((await post("check-pin", { code: a.code, pin: a.pin })).status, 429);
+test("lo scout non c'è più: niente archivio e niente file, in nessuna forma", async (t) => {
+  const { call } = await start(t);
+  for (const p of ["/scout.js", "/api/archive/ABCD2345", "/api/archive/ABCD2345/gara-1"]) assert.equal((await call(p)).status, 404, p);
+  for (const p of ["create", "publish", "check-pin", "delete"]) assert.equal((await call("/api/archive/" + p, { method: "POST", body: { name: "x" } })).status, 404, p);
+  const sw = (await call("/sw.js")).text, shell = JSON.parse(sw.match(/SHELL = (\[.*?\])/)[1]);
+  for (const p of shell) assert.equal((await call(p)).status, 200, `senza rete manca ${p}`);
 });

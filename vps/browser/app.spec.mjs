@@ -69,7 +69,8 @@ test("senza rete le partite restano visibili", async ({ page, context }) => {
   errors = []; // le richieste fallite senza rete sono attese
 });
 test("nessuna schermata esce dai bordi", async ({ page }) => {
-  for (const v of ["list", "cal", "rank", "scout", "set"]) {
+  await expect(page.locator(".tabs button")).toHaveText([/Partite/, /Calendario/, /Classifiche/, /Impostazioni/]);
+  for (const v of ["list", "cal", "rank", "set"]) {
     await tab(page, v); await expect(page.locator(`#view-${v}`)).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), v).toBeLessThanOrEqual(0);
   }

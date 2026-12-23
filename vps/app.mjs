@@ -67,7 +67,6 @@ export function createApp({ kv, db, origin, net = {}, importTimeout = 20000, ver
 
   // Limiti al minuto per indirizzo. Larghi: in palestra molte famiglie escono dallo stesso indirizzo.
   function limited(path, method, who) {
-    if (path === "/api/archive/create") return !limiter("crea", who, 10, 3600000);
     if (path === "/api/import") return !limiter("import", who, 30) || !limiter("import", "tutti", 120);
     if (path === "/api/poi" || path === "/api/campionati") return !limiter("esterni", who, 60) || !limiter("esterni", "tutti", 300);
     if (method === "POST") return !limiter("scrittura", who, 60);
@@ -128,8 +127,7 @@ export function createApp({ kv, db, origin, net = {}, importTimeout = 20000, ver
       const { pathname, searchParams } = new URL(req.url.replace(/^\/+/, "/"), origin);
       if (!["GET", "HEAD", "POST"].includes(req.method)) out = fail(405, "Metodo non consentito");
       else {
-        const max = pathname === "/api/archive/publish" ? 400 * 1024 : 128 * 1024;
-        const body = req.method === "POST" ? await readBody(req, max) : undefined;
+        const body = req.method === "POST" ? await readBody(req, 128 * 1024) : undefined;
         if (body === null) { res.setHeader("connection", "close"); out = fail(413, "Richiesta troppo grande"); }
         else out = await route({ method: req.method, path: pathname, query: searchParams, body, who: client(req) });
       }

@@ -60,8 +60,8 @@ test("limite di richieste: si riapre alla finestra dopo e vale per indirizzo", (
 });
 test("chi esagera riceve 429, gli altri no", async (t) => {
   const { call } = await start(t);
-  const from = (ip) => call("/api/archive/create", { method: "POST", body: { name: "x" }, headers: { "x-forwarded-for": `9.9.9.9, ${ip}` } });
-  for (let i = 0; i < 10; i++) assert.equal((await from("1.1.1.1")).status, 200);
+  const from = (ip) => call("/api/unsubscribe", { method: "POST", body: { endpoint: "x" }, headers: { "x-forwarded-for": `9.9.9.9, ${ip}` } });
+  for (let i = 0; i < 60; i++) assert.equal((await from("1.1.1.1")).status, 200);
   assert.equal((await from("1.1.1.1")).status, 429); assert.equal((await from("2.2.2.2")).status, 200);
 });
 test("richieste troppo grandi e iscrizioni non valide sono respinte", async (t) => {

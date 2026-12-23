@@ -3,7 +3,7 @@
 Questa cartella fa girare la stessa app su un normale server, **in parallelo a Cloudflare**.
 La pubblicazione su Cloudflare non cambia: `wrangler.jsonc`, `src/` e `public/` sono gli stessi file per entrambe.
 
-Le due versioni hanno dati separati: chi attiva le notifiche o crea un archivio su un indirizzo non li ritrova sull'altro.
+Le due versioni hanno dati separati: chi attiva le notifiche su un indirizzo non le ritrova sull'altro.
 
 | File | A cosa serve |
 |---|---|
@@ -22,7 +22,7 @@ Le due versioni hanno dati separati: chi attiva le notifiche o crea un archivio 
 
 | Comando, da questa cartella | Cosa prova |
 |---|---|
-| `npm test` | Lettura FIPAV, tornei, promemoria, archivio, sicurezza. Copertura minima: 95% delle righe |
+| `npm test` | Lettura FIPAV, tornei, promemoria, sicurezza. Copertura minima: 95% delle righe |
 | `npm ci` e `npm run test:browser` | Le schermate su telefono e computer, con il Chrome installato |
 | `bash test/deploy.test.sh` | Il deploy automatico, con un Docker finto |
 
