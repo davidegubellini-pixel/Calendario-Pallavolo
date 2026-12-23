@@ -1,6 +1,8 @@
 // Lettore delle pagine calendario del sito FIPAV (portale comitati).
 // Lavora sul testo della pagina, non sulle classi CSS, così regge meglio ai ritocchi grafici.
 
+import { phasesFor } from "../public/phase-core.js";
+
 export const DEFAULT_BASE = "https://bologna.federvolley.it";
 
 export function pageUrl(ref) {
@@ -213,5 +215,6 @@ export function parseCampionato(html, ref) {
   const teams = [...new Set(matches.flatMap((m) => [m.home, m.away]).filter(Boolean))].sort();
   let standings = parseStandings(html), standingsSource = "fipav";
   if (!standings.length) { standings = computeStandings(matches); standingsSource = "calcolata"; }
-  return { id: String(ref.id), name: titleCase(parseCampionatoName(html, ref.id)), matches, teams, standings, standingsSource };
+  return { id: String(ref.id), name: titleCase(parseCampionatoName(html, ref.id)), matches, teams, standings, standingsSource,
+    phaseRefs: phasesFor(ref.id, parseCampionatiList(html)) };
 }

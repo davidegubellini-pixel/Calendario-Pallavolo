@@ -460,3 +460,12 @@ dialog::backdrop { background: rgba(10, 20, 40, .45); }
 .tp-row b { display: block; color: var(--ink); } .tp-row span { display: block; color: var(--ink); } .tp-row small { color: var(--grey); }
 .tp-row.maybe span::before { content: "possibile · "; color: #E05297; font-weight: 600; }
 .tp-ven { margin: 8px 0 12px; } .tp-ven summary { cursor: pointer; font-weight: 600; color: var(--ink); font-size: 14px; }
+
+/* ---- girone concluso e fase finale ---- */
+.tbl tr.first td, .tbl tr.first .tm { background: #FFE9A8; font-weight: 700; }
+[data-theme="tech"] .tbl tr.first td, [data-theme="tech"] .tbl tr.first .tm { background: rgba(255,200,60,.2); }
+[data-theme="notte"] .tbl tr.first td, [data-theme="notte"] .tbl tr.first .tm { background: #4A4020; }
+.tbl tr.first td:first-child { box-shadow: inset 4px 0 0 #E0A100; }
+.place { display: flex; align-items: center; gap: 10px; margin: 2px 0 10px; font-size: 20px; }
+.place span { font-size: 30px; line-height: 1; }
+.tg-p { font-size: 11.5px; font-weight: 700; color: var(--grey); }
