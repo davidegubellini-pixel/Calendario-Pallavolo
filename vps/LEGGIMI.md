@@ -47,6 +47,8 @@ Sul server, come root:
 | `/opt/calendario-auto/deploy.sh indietro` | Torna alla versione precedente e mette in pausa |
 | `/opt/calendario-auto/deploy.sh pausa` / `riprendi` | Ferma o riattiva |
 
+La versione online si legge anche da fuori: https://calendario.bordocampo-ai.it/healthz (`main` + `vps-parallelo`).
+
 Registro: `/var/log/calendario-deploy.log`.
 
 `deploy.sh`, `Dockerfile` e `compose.yml` in uso sono copie in `/opt/calendario-auto`: per motivi di sicurezza una modifica su GitHub non li cambia. Per aggiornarli: `git -C /opt/calendario pull --ff-only && bash /opt/calendario/vps/auto/installa.sh`
