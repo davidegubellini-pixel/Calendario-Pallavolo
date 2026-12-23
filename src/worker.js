@@ -137,7 +137,7 @@ async function handleIcs(env, token) {
     } catch (e) { /* salta il campionato non raggiungibile */ }
   }
   const twice = (m) => items.some((i) => i.camp.id !== "bc" && sameGame(m, i.m.date, i.m.time, `${i.m.home} ${i.m.away}`));
-  for (const m of clubMatches(await getClub(env), cfg.r || [], cfg.club)) if (!twice(m)) items.push({ m, camp: { id: "bc", name: `${m.team.name} · ${m.kind}`, short: `${m.ref?.sh || m.team.name} · ${m.kind}` } });
+  for (const m of clubMatches(await getClub(env), cfg.r || [], cfg.club)) if (!twice(m)) items.push({ m, camp: { id: "bc", name: `${m.team.name} · ${m.kind}`, short: `${m.ref?.sh || m.team.short} · ${m.kind}` } });
   items.sort((a, b) => `${a.m.date}${a.m.time}`.localeCompare(`${b.m.date}${b.m.time}`));
   return new Response(buildIcs(items, cfg.name || "Partite pallavolo", cfg.rem || []), {
     headers: { "content-type": "text/calendar; charset=utf-8", "cache-control": "public, max-age=1800" },
@@ -195,7 +195,7 @@ async function runReminders(env) {
     for (const m of clubMatches(club, p.refs || [], p.club)) {
       if ((p.extra || []).some((x) => (x.m || []).some((e) => sameGame(m, e.date, e.time, e.t)))) continue; // già nel torneo importato a mano
       if (follow.some((f) => f.ref.id !== "bc" && f.matches.some((x) => sameGame(m, x.date, x.time, `${x.home} ${x.away}`)))) continue; // già sul portale FIPAV
-      follow.push({ r: {}, ref: { id: "bc" }, short: `${m.ref?.sh || m.team.name} · ${m.kind}`, matches: [m], changes: clubChanges.filter((c) => c.after.gara === m.gara) });
+      follow.push({ r: {}, ref: { id: "bc" }, short: `${m.ref?.sh || m.team.short} · ${m.kind}`, matches: [m], changes: clubChanges.filter((c) => c.after.gara === m.gara) });
     }
     for (const { r, ref, short, matches, changes } of follow) {
       for (const m of matches) {

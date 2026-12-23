@@ -134,7 +134,7 @@ function allMatches(withOthers = false) {
 }
 
 // partite della società: seguono colore e filtro del campionato a cui sono agganciate, o ne hanno uno loro
-const clubRef = (x) => x.ref || { id: `bc-${x.team.id}`, n: x.team.name, sh: x.team.name, t: x.team.championships[0]?.team || x.team.name, color: PALETTE[4] };
+const clubRef = (x) => x.ref || { id: `bc-${x.team.id}`, n: x.team.name, sh: x.team.short, t: x.team.championships[0]?.team || x.team.name, color: PALETTE[4] };
 const clubShown = () => clubMatches(CLUB, S.refs, S.club).map((m) => ({ ...m, ref: clubRef(m), camp: "bc", phase: m.competition, club: true, mine: true }));
 
 // ---------- link utili ----------
