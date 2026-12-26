@@ -629,9 +629,11 @@ async function pickCampionato() {
       editRef({ ...r, t: defTeam(), color: PALETTE[S.refs.length % PALETTE.length] }, -1);
     } catch (e) { toast("Link non valido: deve contenere campionatoId"); }
   };
+  const box = $("#campList"); // se intanto si cambia pannello, la risposta non serve più
   try {
     const res = await fetch(`/api/campionati?${new URLSearchParams({ id: base.id || "", s: base.s, c: base.c, p: base.p, base: base.b || BOLOGNA.b })}`);
     const j = await res.json();
+    if (!box.isConnected) return;
     if (!res.ok) throw new Error(j.error);
     const draw = (q) => {
       let g = "", html = "";
@@ -639,16 +641,16 @@ async function pickCampionato() {
         if (c.group && c.group !== g) { g = c.group; html += `<div class="grp">${esc(g)}</div>`; }
         html += `<button type="button" class="opt" data-id="${esc(c.id)}">${esc(c.name)}</button>`;
       }
-      $("#campList").innerHTML = html || `<p class="muted">Nessun risultato.</p>`;
+      box.innerHTML = html || `<p class="muted">Nessun risultato.</p>`;
     };
     draw("");
     $("#campSearch").oninput = (e) => draw(e.target.value);
-    $("#campList").onclick = (e) => {
+    box.onclick = (e) => {
       const b = e.target.closest(".opt"); if (!b) return;
       editRef({ b: base.b || BOLOGNA.b, s: base.s, c: base.c, p: base.p, id: b.dataset.id, n: b.textContent, t: defTeam(), color: PALETTE[S.refs.length % PALETTE.length] }, -1);
     };
   } catch (e) {
-    $("#campList").innerHTML = `<p class="muted">Non riesco a leggere l'elenco (${esc(e.message)}). Incolla il link della pagina calendario dal sito FIPAV.</p>`;
+    box.innerHTML = `<p class="muted">Non riesco a leggere l'elenco (${esc(e.message)}). Incolla il link della pagina calendario dal sito FIPAV.</p>`;
   }
 }
 async function editRef(r, idx) {
@@ -687,14 +689,16 @@ async function editRef(r, idx) {
     S.refs.splice(idx, 1); save(); $("#sheet").close(); render();
   };
   // per ultimo: i pulsanti devono rispondere anche mentre l'elenco sta arrivando
+  const box = $("#teamList");
   try {
     const d = await fetchRef(r);
+    if (!box.isConnected) return;
     teams = d.teams;
     if (!r.n) $("#fName").value = d.name;
     if (!$("#fShort").value) $("#fShort").value = short(d.name);
     drawTeams(teams);
-    if (!d.matches.length) $("#teamList").innerHTML = `<p class="muted">In questa pagina non trovo partite. Il calendario potrebbe non essere ancora pubblicato.</p>`;
-  } catch (e) { $("#teamList").innerHTML = `<p class="muted">Non riesco a leggere il campionato (${esc(e.message)}).</p>`; }
+    if (!d.matches.length) box.innerHTML = `<p class="muted">In questa pagina non trovo partite. Il calendario potrebbe non essere ancora pubblicato.</p>`;
+  } catch (e) { box.innerHTML = `<p class="muted">Non riesco a leggere il campionato (${esc(e.message)}).</p>`; }
 }
 
 // ---------- notifiche ----------
@@ -712,7 +716,10 @@ function prefs() {
   try { extra = toursPrefs(); } catch (e) { /* nessun torneo */ }
   return { refs: S.refs.map(({ id, s, c, p, b, t, n, sh }) => ({ id, s, c, p, b, t, n, sh })), reminders: S.reminders, hour: S.hour, changes: S.changes !== false, extra, ...(S.club ? { club: S.club } : {}) };
 }
-async function syncPush() {
+// un salvataggio alla volta: chi spegne le notifiche aspetta quello in corso, che altrimenti le riscriverebbe
+let syncing = Promise.resolve();
+const syncPush = () => (syncing = syncing.then(sendPrefs));
+async function sendPrefs() {
   if (!S.notif) return;
   try {
     const sub = await currentSub();
@@ -734,12 +741,13 @@ async function enableNotif() {
   } catch (e) { toast("Errore: " + e.message); }
 }
 async function disableNotif() {
+  S.notif = false; await syncing;
   const sub = await currentSub();
   if (sub) {
     await fetch("/api/unsubscribe", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ endpoint: sub.endpoint }) }).catch(() => {});
     await sub.unsubscribe().catch(() => {});
   }
-  S.notif = false; save(); renderSettings(); toast("Notifiche disattivate");
+  save(); renderSettings(); toast("Notifiche disattivate");
 }
 
 // ---------- installazione ----------
