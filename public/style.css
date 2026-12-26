@@ -529,8 +529,6 @@ dialog::backdrop { background: rgba(10, 20, 40, .45); }
 .next-rounds { border: 2px dashed var(--c); margin-bottom: 14px; }
 .next-rounds h3 { margin: 0; font-size: 16px; }
 .next-rounds p { margin: 4px 0 6px; }
-.next-rounds details { border-top: 1px solid color-mix(in srgb, var(--grey) 25%, transparent); }
-.next-rounds summary { padding: 11px 0; font-weight: 600; cursor: pointer; }
 .nr { display: flex; gap: 12px; padding: 8px 0; font-size: 14px; }
 .nr + .nr { border-top: 1px dotted color-mix(in srgb, var(--grey) 35%, transparent); }
 .nr > b { flex: none; width: 52px; }
