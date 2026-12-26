@@ -206,6 +206,7 @@ function countdown(m) {
   return days < 1 ? "Oggi!" : days === 1 ? "Domani" : `Tra ${days} giorni`;
 }
 function renderList() {
+  renderNext();
   const all = allMatches(!!S.others).filter((m) => !hidden.has(refKey(m.ref)));
   const today = todayStr();
   const showPast = $("#showPast").checked;
@@ -242,6 +243,32 @@ function renderList() {
   }
   $("#list").innerHTML = html;
 }
+// ---------- turni successivi di un torneo (dipendono dalla classifica del girone) ----------
+const nextTours = () => {
+  const on = new Map(clubTeams(CLUB, S.refs, S.club).filter((x) => x.on).map((x) => [x.team.id, clubRef(x)]));
+  return (CLUB?.next || []).filter((t) => on.has(t.team) && !hidden.has(refKey(on.get(t.team)))).map((t) => ({
+    ...t, ref: on.get(t.team), rounds: t.rounds.map((r) => ({ ...r, games: r.games.filter((g) => g.date >= todayStr()) })).filter((r) => r.games.length) })).filter((t) => t.rounds.length);
+};
+const pathText = (p) => p.length ? `se ${p.map((w) => (w ? "vince" : "perde")).join(" e poi ")}` : "";
+function roundRow(g, when) {
+  const d = new Date(g.date + "T12:00:00");
+  return `<div class="nr"><b>${GG[d.getDay()]} ${d.getDate()}<br>${esc(g.time)}</b><div>${when ? `<em>${esc(when)}</em>` : ""}<span>${esc(g.phase)}${g.vs ? ` · contro ${esc(g.vs)}` : ""}</span>
+    ${g.venue ? `<a href="${esc(mapsUrl(g))}" target="_blank" rel="noopener">📍 ${esc(g.venue)}</a>` : ""}</div></div>`;
+}
+function renderNext() {
+  $("#nextRounds").innerHTML = nextTours().map((t) => `<div class="card next-rounds" style="--c:${t.ref.color}">
+      <h3>I prossimi turni possibili</h3><p class="muted small">${esc(t.name)} · ${esc(t.ref.sh || t.ref.n)}. Dipendono dai risultati: si aggiornano da soli.</p>
+      ${t.rounds.map((r) => `<details ${t.rounds.length === 1 ? "open" : ""}><summary>${esc(r.label)}</summary>${r.games.map((g) => roundRow(g, pathText(g.path))).join("")}</details>`).join("")}</div>`).join("");
+}
+// nel calendario: le gare possibili di un giorno, una volta sola anche se ci si arriva da più strade
+function nextOfDay(day) {
+  return nextTours().map((t) => {
+    const by = new Map();
+    for (const r of t.rounds) for (const g of r.games) if (g.date === day) by.set(g.no, { g, when: [...(by.get(g.no)?.when || []), [r.label.replace(/^Se arriva (\S+) .*/, "$1"), pathText(g.path)].filter(Boolean).join(", ")] });
+    const rows = [...by.values()].sort((a, b) => a.g.time.localeCompare(b.g.time));
+    return rows.length ? `<div class="card next-rounds" style="--c:${t.ref.color}"><h3>Partite possibili</h3><p class="muted small">${esc(t.name)}: ne gioca solo alcune, in base ai risultati.</p>${rows.map((x) => roundRow(x.g, x.when.join(" · oppure "))).join("")}</div>` : "";
+  }).join("");
+}
 function renderCal() {
   const all = allMatches(!!S.others).filter((m) => m.date && !hidden.has(refKey(m.ref)));
   if (!calMonth) {
@@ -257,17 +284,17 @@ function renderCal() {
   for (const m of all) if (m.date.startsWith(calMonth)) (by[+m.date.slice(8)] ||= []).push(m);
   let html = ["L", "M", "M", "G", "V", "S", "D"].map((d) => `<div class="wd">${d}</div>`).join("");
   for (let i = 0; i < offset; i++) html += `<div class="day empty"></div>`;
-  const today = todayStr();
+  const today = todayStr(), maybe = new Map(nextTours().flatMap((t) => t.rounds.flatMap((r) => r.games.map((g) => [g.date, t.ref.color]))));
   for (let d = 1; d <= days; d++) {
     const ds = `${calMonth}-${String(d).padStart(2, "0")}`;
     const ms = by[d] || [];
     html += `<button class="day ${ms.length ? "has" : ""} ${ds === today ? "today" : ""} ${selDay === ds ? "sel" : ""}" data-d="${ds}">${d}
-      <div class="dots">${ms.map((m) => `<i class="dot ${m.mine ? "" : "other"}" style="--c:${m.ref.color}"></i>`).join("")}</div></button>`;
+      <div class="dots">${ms.map((m) => `<i class="dot ${m.mine ? "" : "other"}" style="--c:${m.ref.color}"></i>`).join("")}${maybe.has(ds) ? `<i class="dot other" style="--c:${maybe.get(ds)}"></i>` : ""}</div></button>`;
   }
   $("#grid").innerHTML = html;
   const shown = selDay && selDay.startsWith(calMonth) ? all.filter((m) => m.date === selDay) : all.filter((m) => m.date.startsWith(calMonth));
   $("#dayList").innerHTML = `<div class="month">${selDay && selDay.startsWith(calMonth) ? "Partite del giorno" : "Partite del mese"}</div>` +
-    (shown.length ? shown.map(matchCard).join("") : `<div class="empty-state">Nessuna partita.</div>`);
+    (shown.map(matchCard).join("") + (selDay && selDay.startsWith(calMonth) ? nextOfDay(selDay) : "") || `<div class="empty-state">Nessuna partita.</div>`);
 }
 // ---------- immagine della home (disegni o foto personali) ----------
 const MAX_PHOTOS = 10;
