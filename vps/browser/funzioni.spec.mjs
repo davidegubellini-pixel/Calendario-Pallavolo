@@ -35,7 +35,7 @@ test("notifiche: spente mentre le scelte si stanno ancora salvando, restano spen
   await toast(page, "Notifiche disattivate"); await page.unrouteAll({ behavior: "wait" }); expect(await saved(page, ep)).toBe(404);
 });
 test("campionati: elenco lento, intanto si cambia pannello", async ({ page }) => {
-  await tab(page, "set"); let go; const slow = new Promise((r) => { go = r; }); await page.route("**/api/campionati?**", async (r) => { await slow; await r.fulfill({ status: 502, json: { error: "lento" } }); });
+  await tab(page, "set"); let go; const slow = new Promise((r) => { go = r; }); await page.route("**/api/campionati?**", async (r) => { await slow; await r.fulfill({ body: "risposta rotta" }); });
   await page.locator("#addRef").click(); await page.locator("#pasteLink").fill("https://bologna.federvolley.it/x.aspx?CampionatoId=93904&StagioneId=2450&ComitatoId=70&PId=17192"); await page.locator("#useLink").click();
   await expect(page.locator("#teamList .opt").first()).toBeVisible(); const end = page.waitForResponse("**/api/campionati?**"); go(); await end; await expect(page.locator("#teamList .opt").first()).toBeVisible(); // nessun errore nella pagina: lo controlla common.mjs
 });
