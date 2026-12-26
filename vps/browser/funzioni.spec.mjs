@@ -28,6 +28,17 @@ test("notifiche: attivare, cambiare le scelte, provare e disattivare", async ({ 
   await page.locator("#notifOff").click(); await toast(page, "Notifiche disattivate"); await expect(page.locator("#notifOn")).toBeVisible();
   expect(await saved(page, ep)).toBe(404);
 });
+test("notifiche: spente mentre le scelte si stanno ancora salvando, restano spente", async ({ page }) => {
+  await fakePush(page); await page.reload(); await tab(page, "set"); await page.locator("#notifOn").click(); await toast(page, "Notifiche attivate 🎉"); const ep = await endpoint(page);
+  let go; const slow = new Promise((r) => { go = r; }); await page.route("**/api/subscribe", async (r) => { await slow; await r.continue(); });
+  const sent = page.waitForRequest("**/api/subscribe"); await page.locator("#hour").selectOption("18"); await sent; await page.locator("#notifOff").click(); go();
+  await toast(page, "Notifiche disattivate"); await page.unrouteAll({ behavior: "wait" }); expect(await saved(page, ep)).toBe(404);
+});
+test("campionati: elenco lento, intanto si cambia pannello", async ({ page }) => {
+  await tab(page, "set"); let go; const slow = new Promise((r) => { go = r; }); await page.route("**/api/campionati?**", async (r) => { await slow; await r.fulfill({ status: 502, json: { error: "lento" } }); });
+  await page.locator("#addRef").click(); await page.locator("#pasteLink").fill("https://bologna.federvolley.it/x.aspx?CampionatoId=93904&StagioneId=2450&ComitatoId=70&PId=17192"); await page.locator("#useLink").click();
+  await expect(page.locator("#teamList .opt").first()).toBeVisible(); const end = page.waitForResponse("**/api/campionati?**"); go(); await end; await expect(page.locator("#teamList .opt").first()).toBeVisible(); // nessun errore nella pagina: lo controlla common.mjs
+});
 test("notifiche: permesso negato, o iscrizione persa dal telefono", async ({ page }) => {
   await fakePush(page, "denied"); await page.reload(); await tab(page, "set");
   await page.locator("#notifOn").click(); await toast(page, "Permesso notifiche non concesso"); await expect(page.locator("#notifOn")).toBeVisible();
