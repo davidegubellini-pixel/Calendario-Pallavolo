@@ -4,7 +4,7 @@ const has = (name, t) => !t || String(name).toLowerCase().includes(String(t).toL
 const host = (u) => { try { return new URL(u).host; } catch (e) { return ""; } };
 const BASE = "https://bologna.federvolley.it";
 
-export const EMPTY_CLUB = { base: BASE, teams: [], matches: [] };
+export const EMPTY_CLUB = { base: BASE, teams: [], matches: [], tours: [] };
 export const kindOf = (m) => m.competition || "Amichevole";
 
 // Quello che arriva da fuori si ricopia campo per campo: il resto si scarta.
@@ -18,6 +18,10 @@ export function cleanClub(j) {
     matches: list(j.matches, 500).filter((m) => id(m.id) && id(m.team) && /^\d{4}-\d{2}-\d{2}$/.test(m.date) && !Number.isNaN(Date.parse(m.date))).map((m) => ({
       gara: String(m.id), team: String(m.team), date: m.date, time: /^\d{2}:\d{2}$/.test(m.time) ? m.time : "",
       home: txt(m.home, 80), away: txt(m.away, 80), venue: txt(m.venue, 120), address: txt(m.address, 160), competition: txt(m.competition, 80),
+    })),
+    // pagine web dei tornei, da cui il server legge i turni non ancora decisi
+    tours: list(j.tournaments, 10).filter((t) => id(t.team) && /^https?:$/.test(t.url && URL.canParse(t.url) ? new URL(t.url).protocol : "")).map((t) => ({
+      team: String(t.team), name: txt(t.name, 80), url: txt(t.url, 500), pageTeam: txt(t.pageTeam, 80), gyms: list(t.gyms, 60).map((g) => ({ name: txt(g.name, 120), address: txt(g.address, 160) })),
     })),
   };
 }

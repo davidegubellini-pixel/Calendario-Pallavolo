@@ -524,3 +524,16 @@ dialog::backdrop { background: rgba(10, 20, 40, .45); }
 [data-theme="tech"] .btn.live { background: linear-gradient(120deg, #D81B4F, #BE123C); }
 [data-theme="notte"] .day.sel { background: #2D5BA8; }
 [data-theme="notte"] .day.today { outline-color: #9EC1FF; }
+
+/* turni successivi di un torneo, ancora da decidere */
+.next-rounds { border: 2px dashed var(--c); margin-bottom: 14px; }
+.next-rounds h3 { margin: 0; font-size: 16px; }
+.next-rounds p { margin: 4px 0 6px; }
+.next-rounds details { border-top: 1px solid color-mix(in srgb, var(--grey) 25%, transparent); }
+.next-rounds summary { padding: 11px 0; font-weight: 600; cursor: pointer; }
+.nr { display: flex; gap: 12px; padding: 8px 0; font-size: 14px; }
+.nr + .nr { border-top: 1px dotted color-mix(in srgb, var(--grey) 35%, transparent); }
+.nr > b { flex: none; width: 52px; }
+.nr em, .nr span, .nr a { display: block; }
+.nr em { font-style: normal; font-weight: 600; font-size: 12.5px; color: var(--grey); }
+.nr a { color: inherit; font-size: 13px; padding: 3px 0; }

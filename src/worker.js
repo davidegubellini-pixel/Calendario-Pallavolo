@@ -1,3 +1,4 @@
+import { nextRounds } from "./bracket.js";
 import { findPoi } from "./poi.js";
 import { importTour } from "./tour.js";
 import { pageUrl, refFromUrl, parseCampionato, parseCampionatiList, htmlToLines, DEFAULT_BASE } from "./fipav.js";
@@ -79,6 +80,24 @@ async function getClub(env) {
     await env.KV.put("club", JSON.stringify({ at: Date.now() - 9 * 60000, data }));
     return data;
   }
+}
+
+// Turni successivi dei tornei della società, ancora da decidere: riletti ogni 10 minuti dalla pagina del torneo.
+// Se il sito è lento o non risponde non si fa aspettare nessuno: vale l'ultima copia.
+async function getNext(env, club) {
+  const out = [];
+  for (const t of (club.tours || []).slice(0, 5)) {
+    const key = `next:${t.team}:${t.url}`.slice(0, 400), old = await env.KV.get(key, "json");
+    let rounds = old?.rounds || [];
+    if (!old || Date.now() - old.at >= 10 * 60000) {
+      const page = await Promise.race([importTour(env, t.url), new Promise((r) => setTimeout(r, 5000))]).catch(() => null);
+      if (page?.matches?.length) rounds = nextRounds(page, t.pageTeam);
+      await env.KV.put(key, JSON.stringify({ at: Date.now(), rounds }), { expirationTtl: 30 * 86400 });
+    }
+    const address = new Map(t.gyms.map((g) => [g.name, g.address]));
+    if (rounds.length) out.push({ team: t.team, name: t.name, rounds: rounds.map((r) => ({ ...r, games: r.games.map((g) => ({ ...g, address: address.get(g.venue) || "" })) })) });
+  }
+  return out;
 }
 
 // Fasi finali di un girone (campionati a parte sul portale): solo le gare in cui c'è una squadra del girone.
@@ -292,7 +311,7 @@ export default {
         const out = await findPoi(env, url.searchParams);
         return json(out, out.error ? 404 : 200, out.error ? {} : { "cache-control": "public, max-age=3600" });
       }
-      if (path === "/api/club") return json(await getClub(env));
+      if (path === "/api/club") { const { tours, ...club } = await getClub(env); return json({ ...club, next: await getNext(env, { tours }) }); }
       if (path === "/api/vapid") return json({ key: (await getVapid(env)).pub });
       if (path === "/api/subscribe" && request.method === "POST") {
         const { sub, prefs } = await request.json();
