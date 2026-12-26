@@ -248,7 +248,10 @@ const nextTours = () => {
   return (CLUB?.next || []).filter((t) => on.has(t.team) && !hidden.has(refKey(on.get(t.team)))).map((t) => ({
     ...t, ref: on.get(t.team), rounds: t.rounds.map((r) => ({ ...r, games: r.games.filter((g) => g.date >= todayStr()) })).filter((r) => r.games.length) })).filter((t) => t.rounds.length);
 };
-const pathText = (p) => p.length ? `se ${p.map((w) => (w ? "vince" : "perde")).join(" e poi ")}` : "";
+const pathText = (r, g) => { // «Se arriva 3ª e vince», «Dopo Quarti: vince e poi perde»
+  const pos = r.label.match(/^Se arriva \S+/)?.[0], p = g.path.map((w) => (w ? "vince" : "perde")).join(" e poi ");
+  return pos ? pos + (p && ` e ${p}`) : `${r.label}${p && `: se ${p}`}`;
+};
 function roundRow(g, when) {
   const d = new Date(g.date + "T12:00:00");
   return `<div class="nr"><b>${GG[d.getDay()]} ${d.getDate()}<br>${esc(g.time)}</b><div>${when ? `<em>${esc(when)}</em>` : ""}<span>${esc(g.phase)}${g.vs ? ` · contro ${esc(g.vs)}` : ""}</span>
@@ -258,9 +261,9 @@ function roundRow(g, when) {
 function nextOfDay(day) {
   return nextTours().map((t) => {
     const by = new Map();
-    for (const r of t.rounds) for (const g of r.games) if (g.date === day) by.set(g.no, { g, when: [...(by.get(g.no)?.when || []), [r.label.replace(/^Se arriva (\S+) .*/, "$1"), pathText(g.path)].filter(Boolean).join(", ")] });
+    for (const r of t.rounds) for (const g of r.games) if (g.date === day) by.set(g.no, { g, when: [...(by.get(g.no)?.when || []), pathText(r, g)] });
     const rows = [...by.values()].sort((a, b) => a.g.time.localeCompare(b.g.time));
-    return rows.length ? `<div class="card next-rounds" style="--c:${t.ref.color}"><h3>Partite possibili</h3><p class="muted small">${esc(t.name)}: ne gioca solo alcune, in base ai risultati.</p>${rows.map((x) => roundRow(x.g, x.when.join(" · oppure "))).join("")}</div>` : "";
+    return rows.length ? `<div class="card next-rounds" style="--c:${t.ref.color}"><h3>Partite possibili</h3><p class="muted small">${esc(t.name)}: ne gioca solo alcune, in base ai risultati.</p>${rows.map((x) => roundRow(x.g, x.when.map((w, i) => (i ? w.replace("Se arriva ", "") : w)).join(", oppure "))).join("")}</div>` : "";
   }).join("");
 }
 function renderCal() {
