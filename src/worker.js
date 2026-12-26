@@ -82,20 +82,21 @@ async function getClub(env) {
   }
 }
 
-// Turni successivi dei tornei della società, ancora da decidere: riletti ogni 10 minuti dalla pagina del torneo.
+// Turni successivi dei tornei della società, ancora da decidere (CLUB_TOURS = pagine dei tornei): riletti ogni 10 minuti dalla pagina del torneo.
 // Se il sito è lento o non risponde non si fa aspettare nessuno: vale l'ultima copia.
 async function getNext(env, club) {
   const out = [];
-  for (const t of (club.tours || []).slice(0, 5)) {
-    const key = `next:${t.team}:${t.url}`.slice(0, 400), old = await env.KV.get(key, "json");
+  for (const t of env.CLUB_TOURS || []) {
+    const team = club.teams.find((x) => x.name.includes(t.team))?.id;
+    if (!team) continue;
+    const key = `next:${t.url}`, old = await env.KV.get(key, "json");
     let rounds = old?.rounds || [];
     if (!old || Date.now() - old.at >= 10 * 60000) {
       const page = await Promise.race([importTour(env, t.url), new Promise((r) => setTimeout(r, 5000))]).catch(() => null);
       if (page?.matches?.length) rounds = nextRounds(page, t.pageTeam);
       await env.KV.put(key, JSON.stringify({ at: Date.now(), rounds }), { expirationTtl: 30 * 86400 });
     }
-    const address = new Map(t.gyms.map((g) => [g.name, g.address]));
-    if (rounds.length) out.push({ team: t.team, name: t.name, rounds: rounds.map((r) => ({ ...r, games: r.games.map((g) => ({ ...g, address: address.get(g.venue) || "" })) })) });
+    if (rounds.length) out.push({ team, name: t.name, rounds: rounds.map((r) => ({ ...r, games: r.games.map((g) => ({ ...g, address: t.gyms?.[g.venue] || "" })) })) });
   }
   return out;
 }
@@ -311,7 +312,7 @@ export default {
         const out = await findPoi(env, url.searchParams);
         return json(out, out.error ? 404 : 200, out.error ? {} : { "cache-control": "public, max-age=3600" });
       }
-      if (path === "/api/club") { const { tours, ...club } = await getClub(env); return json({ ...club, next: await getNext(env, { tours }) }); }
+      if (path === "/api/club") { const club = await getClub(env); return json({ ...club, next: await getNext(env, club) }); }
       if (path === "/api/vapid") return json({ key: (await getVapid(env)).pub });
       if (path === "/api/subscribe" && request.method === "POST") {
         const { sub, prefs } = await request.json();
