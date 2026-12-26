@@ -31,9 +31,9 @@ function loadAssets(dir = PUBLIC) {
   return { files, inline: [...inline].map((h) => `'sha256-${h}'`).join(" ") };
 }
 
-export function createApp({ kv, db, origin, net = {}, importTimeout = 20000, version = "", clubFeed = "", limiter = createLimiter(), log = console }) {
+export function createApp({ kv, db, origin, net = {}, importTimeout = 20000, version = "", clubFeed = "", clubTours = [], limiter = createLimiter(), log = console }) {
   const { files, inline } = loadAssets();
-  const env = { KV: kv, VAPID_SUBJECT: origin, CLUB_FEED: clubFeed, ASSETS: { fetch: async () => new Response("Pagina non trovata", { status: 404 }) } };
+  const env = { KV: kv, VAPID_SUBJECT: origin, CLUB_FEED: clubFeed, CLUB_TOURS: clubTours, ASSETS: { fetch: async () => new Response("Pagina non trovata", { status: 404 }) } };
   const quiet = (p) => Promise.resolve(p).catch((e) => log.error("attività in secondo piano:", e.message));
   const security = {
     "strict-transport-security": "max-age=31536000",

@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import { createApp } from "./app.mjs";
 import { createKv } from "./kv.mjs";
 import { createSafeFetch } from "./safe-fetch.mjs";
+import { TORNEI } from "./tornei.mjs";
 
 const origin = new URL(process.env.ORIGIN || "http://localhost:8080").origin;
 const dir = resolve(process.env.DATA_DIR || "./dati");
@@ -16,7 +17,7 @@ globalThis.fetch = createSafeFetch(net); // tutto il traffico in uscita passa da
 const kv = createKv(db);
 const app = createApp({ kv, db, origin, net, version: process.env.VERSION || "",
   // amichevoli e tornei che la società inserisce in Bordocampo (CLUB_FEED vuoto = funzione spenta)
-  clubFeed: process.env.CLUB_FEED ?? "https://app.bordocampo-ai.it/api/partite-pubbliche" });
+  clubFeed: process.env.CLUB_FEED ?? "https://app.bordocampo-ai.it/api/partite-pubbliche", clubTours: TORNEI });
 await app.ready(); // crea le chiavi delle notifiche al primo avvio
 
 function backup() {

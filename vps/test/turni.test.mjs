@@ -2,7 +2,7 @@
 import test, { mock } from "node:test";
 import assert from "node:assert/strict";
 import { nextRounds } from "../../src/bracket.js";
-import { cleanClub } from "../../public/club-core.js";
+import { TORNEI } from "../tornei.mjs";
 import { htmlToSequence, parseSequence } from "../../public/tour-core.js";
 import { conRisultato, torneo } from "./fixtures/torneo.mjs";
 import { start } from "./helpers.mjs";
@@ -31,21 +31,18 @@ test("squadra che non c'è, seconda squadra della società, torneo senza scontri
   assert.equal(see(torneo(DAYS, { "PRIMA GIRONE B": "PALLAVOLO OZZANO NORD" })).length, 1);
   assert.deepEqual(nextRounds({ matches: [], groups: {} }, US), []);
 });
-test("elenco della società: si accettano solo pagine web", () => {
-  const club = (url) => cleanClub({ teams: [], matches: [], tournaments: [{ team: "t14", name: "Coppa", url, pageTeam: US, gyms: [{ name: "PALA DUE", address: "Via Due 2" }] }] }).tours;
-  assert.equal(club("https://torneo.test/u14").length, 1);
-  for (const u of ["javascript:alert(1)", "file:///etc/passwd", "", null]) assert.deepEqual(club(u), []);
-  assert.deepEqual(cleanClub({ teams: [], matches: [] }).tours, []);
+test("torneo Torri: ogni gara possibile ha una palestra con l'indirizzo", () => {
+  const [t] = TORNEI; assert.match(t.url, /^https:/); assert.equal(Object.keys(t.gyms).length, 10); for (const a of Object.values(t.gyms)) assert.match(a, /^Via .+/);
 });
 test("all'app: con l'indirizzo della palestra, riletti ogni 10 minuti, ultima copia se il sito non risponde", async (t) => {
   const FEED = "https://societa.test/api", URL_T = "https://torneo.test/u14", old = globalThis.fetch, s = { asked: 0, down: false, html: torneo(DAYS) };
   mock.timers.enable({ apis: ["Date"], now: new Date("2026-12-26T10:00:00Z") }); t.after(() => { globalThis.fetch = old; mock.timers.reset(); });
   globalThis.fetch = async (u) => {
-    if (u === FEED) return Response.json({ base: "https://bologna.federvolley.it", teams: [{ id: "t14", name: "Under 14", championships: [] }], matches: [], tournaments: [{ team: "t14", name: "Coppa", url: URL_T, pageTeam: US, gyms: [{ name: "PALA DUE", address: "Via Due 2" }] }] });
+    if (u === FEED) return Response.json({ base: "https://bologna.federvolley.it", teams: [{ id: "t14", name: "Under 14", championships: [] }], matches: [] });
     s.asked++; if (s.down) throw new Error("giù"); return new Response(s.html, { headers: { "content-type": "text/html" } });
   };
-  const { call } = await start(t, { clubFeed: FEED }), get = async () => (await call("/api/club")).json();
-  const one = await get(); assert.equal(one.next[0].name, "Coppa"); assert.equal(one.next[0].rounds.length, 2); assert.equal(one.next[0].rounds[0].games[0].address, "Via Due 2"); assert.equal(one.tours, undefined);
+  const { call } = await start(t, { clubFeed: FEED, clubTours: [{ team: "14", name: "Coppa", url: URL_T, pageTeam: US, gyms: { "PALA DUE": "Via Due 2" } }, { team: "Altra", name: "No", url: "https://no.test/", pageTeam: US }] }), get = async () => (await call("/api/club")).json();
+  const one = await get(); assert.equal(one.next[0].name, "Coppa"); assert.equal(one.next[0].rounds.length, 2); assert.equal(one.next[0].rounds[0].games[0].address, "Via Due 2"); assert.equal(one.next.length, 1, "la squadra che la società non ha si salta"); assert.equal(one.next[0].team, "t14");
   await get(); assert.equal(s.asked, 1);
   s.down = true; mock.timers.tick(11 * 60000); assert.equal((await get()).next[0].rounds.length, 2); await get(); assert.equal(s.asked, 2, "non insiste a ogni apertura");
   s.down = false; s.html = torneo(DAYS, { "PRIMA GIRONE B": US }); mock.timers.tick(11 * 60000); assert.equal((await get()).next[0].rounds[0].label, "Dopo Semifinale");
