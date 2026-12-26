@@ -206,7 +206,6 @@ function countdown(m) {
   return days < 1 ? "Oggi!" : days === 1 ? "Domani" : `Tra ${days} giorni`;
 }
 function renderList() {
-  renderNext();
   const all = allMatches(!!S.others).filter((m) => !hidden.has(refKey(m.ref)));
   const today = todayStr();
   const showPast = $("#showPast").checked;
@@ -254,11 +253,6 @@ function roundRow(g, when) {
   const d = new Date(g.date + "T12:00:00");
   return `<div class="nr"><b>${GG[d.getDay()]} ${d.getDate()}<br>${esc(g.time)}</b><div>${when ? `<em>${esc(when)}</em>` : ""}<span>${esc(g.phase)}${g.vs ? ` · contro ${esc(g.vs)}` : ""}</span>
     ${g.venue ? `<a href="${esc(mapsUrl(g))}" target="_blank" rel="noopener">📍 ${esc(g.venue)}</a>` : ""}</div></div>`;
-}
-function renderNext() {
-  $("#nextRounds").innerHTML = nextTours().map((t) => `<div class="card next-rounds" style="--c:${t.ref.color}">
-      <h3>I prossimi turni possibili</h3><p class="muted small">${esc(t.name)} · ${esc(t.ref.sh || t.ref.n)}. Dipendono dai risultati: si aggiornano da soli.</p>
-      ${t.rounds.map((r) => `<details ${t.rounds.length === 1 ? "open" : ""}><summary>${esc(r.label)}</summary>${r.games.map((g) => roundRow(g, pathText(g.path))).join("")}</details>`).join("")}</div>`).join("");
 }
 // nel calendario: le gare possibili di un giorno, una volta sola anche se ci si arriva da più strade
 function nextOfDay(day) {
