@@ -15,7 +15,7 @@ test("nel calendario: il giorno ha il pallino tratteggiato e le gare possibili, 
   await tab(page, "cal"); const d = day(2), now = day(0);
   for (let i = 0; i < 12 && !(await page.locator(`#grid [data-d="${d}"]`).count()); i++) await page.locator((await page.locator("#grid [data-d]").first().getAttribute("data-d")) > now ? "#prevM" : "#nextM").click();
   const cell = page.locator(`#grid [data-d="${d}"]`); await expect(cell.locator(".dot.other")).toHaveCount(1); await cell.click();
-  const rows = page.locator("#dayList .nr"); await expect(rows).toHaveCount(2); await expect(rows.first()).toContainText("Finale 3°-4°"); await expect(rows.first()).toContainText("1ª, se perde · oppure 2ª, se perde");
+  const rows = page.locator("#dayList .nr"); await expect(rows).toHaveCount(2); await expect(rows.first()).toContainText("Finale 3°-4°"); await expect(rows.first()).toContainText("Se arriva 1ª e perde, oppure 2ª e perde");
   await expect(rows.first().locator("a")).toHaveAttribute("href", /Via%20Due%202/); await expect(rows.first()).toContainText("10:00");
   const box = page.locator("#dayList .next-rounds"); await expect(box).toHaveCount(1); await expect(box).toContainText("Coppa <b>Prova"); // non l'altro torneo: quella squadra non si segue
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
