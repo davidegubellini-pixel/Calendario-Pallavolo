@@ -156,6 +156,7 @@ dialog::backdrop { background: rgba(10, 20, 40, .45); }
 @keyframes cup { 25% { transform: translateY(-4px) rotate(-11deg) scale(1.06); } 50% { transform: translateY(-4px) rotate(10deg) scale(1.06); } 72% { transform: translateY(-2px) rotate(-4deg); } }
 @keyframes shine { 0%, 15% { opacity: 0; transform: scale(.6); } 45% { opacity: 1; } 100% { opacity: 0; transform: scale(1.1); } }
 /* impostazioni: i due cursori scorrono in versi opposti, la linea si accorcia e si allunga con loro */
+.tab-set path { vector-effect: non-scaling-stroke; }
 .tab-set .l { transform-origin: 3.5px 0; } .tab-set .r { transform-origin: 20.5px 0; }
 .tab-set.go :is(.k1, .k2, .l, .r) { animation: k1 .8s ease-in-out; }
 .tab-set.go .k2 { animation-name: k2; } .tab-set.go .long { animation-name: shorter; } .tab-set.go .short { animation-name: longer; }
