@@ -127,8 +127,8 @@ dialog::backdrop { background: rgba(10, 20, 40, .45); }
 .tabs .active .tab-ball .seams { stroke: #16325C; }
 .tab-ball .spin { transform-origin: 12px 12px; transition: transform .45s ease; }
 .tab-ball .trail { opacity: 0; stroke: var(--sun); }
-.tab-ball.roll .spin { animation: roll .75s cubic-bezier(.3, .7, .3, 1); }
-.tab-ball.roll .trail { animation: trail .75s ease-out; }
+.tab-ball.go .spin { animation: roll .75s cubic-bezier(.3, .7, .3, 1); }
+.tab-ball.go .trail { animation: trail .75s ease-out; }
 @keyframes roll {
   0% { transform: translate(-16px, 0) rotate(-400deg); }
   45% { transform: translate(-6px, -7px) rotate(-150deg); }
@@ -141,10 +141,32 @@ dialog::backdrop { background: rgba(10, 20, 40, .45); }
   40% { opacity: 1; }
   80%, 100% { opacity: 0; transform: none; }
 }
-@media (hover: hover) { .tabs button:hover .tab-ball:not(.roll) .spin { transform: rotate(200deg); } }
+/* calendario: si volta la pagina e i giorni ricompaiono uno alla volta */
+.tab-cal .page { opacity: 0; transform-origin: 12px 10px; }
+.tab-cal.go .page { animation: page .6s ease-in; }
+.tab-cal.go .d { animation: day .3s backwards cubic-bezier(.3, 1.6, .6, 1); transform-box: fill-box; transform-origin: center; }
+.tab-cal.go .d1 { animation-delay: .3s; } .tab-cal.go .d2 { animation-delay: .38s; } .tab-cal.go .d3 { animation-delay: .46s; } .tab-cal.go .d4 { animation-delay: .54s; } .tab-cal.go .d5 { animation-delay: .62s; }
+@keyframes page { 0% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(-3px) scaleY(-.75); } }
+@keyframes day { 0% { opacity: 0; transform: scale(0); } 60% { opacity: 1; transform: scale(1.9); } 100% { transform: none; } }
+/* classifiche: la coppa si alza, oscilla e brilla */
+.tab-cup .cup { transform-origin: 12px 20px; }
+.tab-cup .shine { opacity: 0; stroke: var(--sun); transform-origin: 12px 8px; }
+.tab-cup.go .cup { animation: cup .8s ease-in-out; }
+.tab-cup.go .shine { animation: shine .8s ease-out; }
+@keyframes cup { 25% { transform: translateY(-4px) rotate(-11deg) scale(1.06); } 50% { transform: translateY(-4px) rotate(10deg) scale(1.06); } 72% { transform: translateY(-2px) rotate(-4deg); } }
+@keyframes shine { 0%, 15% { opacity: 0; transform: scale(.6); } 45% { opacity: 1; } 100% { opacity: 0; transform: scale(1.1); } }
+/* impostazioni: i due cursori scorrono in versi opposti, la linea si accorcia e si allunga con loro */
+.tab-set .l { transform-origin: 3.5px 0; } .tab-set .r { transform-origin: 20.5px 0; }
+.tab-set.go :is(.k1, .k2, .l, .r) { animation: k1 .8s ease-in-out; }
+.tab-set.go .k2 { animation-name: k2; } .tab-set.go .long { animation-name: shorter; } .tab-set.go .short { animation-name: longer; }
+@keyframes k1 { 45%, 55% { transform: translateX(-5px); } }
+@keyframes k2 { 45%, 55% { transform: translateX(5px); } }
+@keyframes shorter { 45%, 55% { transform: scaleX(.375); } }
+@keyframes longer { 45%, 55% { transform: scaleX(2.6667); } }
+@media (hover: hover) { .tabs button:hover .tab-ball:not(.go) .spin { transform: rotate(200deg); } }
 @media (prefers-reduced-motion: reduce) {
   .tab-ball .spin { transition: none; transform: none !important; }
-  .tab-ball.roll .spin, .tab-ball.roll .trail { animation: none; }
+  .tab-i.go, .tab-i.go * { animation: none !important; }
 }
 #toast { position: fixed; left: 50%; bottom: calc(90px + var(--safe-b)); transform: translateX(-50%) translateY(20px); background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 12px; font-size: 14px; opacity: 0; transition: .25s; pointer-events: none; z-index: 20; max-width: 90vw; }
 #toast.show { opacity: 1; transform: translateX(-50%); }
