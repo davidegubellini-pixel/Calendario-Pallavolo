@@ -14,3 +14,12 @@ test("il pallone rotola a ogni tocco su Partite, fermo per chi riduce le animazi
   for (const n of [1, 2]) { await tab(page, "list"); await expect.poll(() => page.evaluate(() => window.giri)).toBe(n); }
   await page.emulateMedia({ reducedMotion: "reduce" }); expect(await name()).toBe("none");
 });
+test("ogni icona si anima quando si tocca la sua scheda, e riparte al tocco dopo", async ({ page }) => {
+  for (const [view, part, moves] of [["cal", ".tab-cal .page", "page"], ["rank", ".tab-cup .cup", "cup"], ["set", ".tab-set .k1", "k1"]]) {
+    const el = page.locator(part), name = () => el.evaluate((e) => getComputedStyle(e).animationName);
+    await page.emulateMedia({ reducedMotion: "no-preference" }); expect(await name(), `${view} ferma`).toBe("none");
+    await el.evaluate((e) => { window.giri = 0; e.addEventListener("animationstart", () => window.giri++); });
+    for (const n of [1, 2]) { await tab(page, view); await expect.poll(() => page.evaluate(() => window.giri)).toBe(n); }
+    expect(await name()).toBe(moves); await page.emulateMedia({ reducedMotion: "reduce" }); expect(await name(), `${view} ridotta`).toBe("none");
+  }
+});
